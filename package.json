@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Học System Design bằng tiếng Việt — 8 module, 66 chủ đề, từ con số 0 đến phỏng vấn.",
+  "description": "Học System Design bằng tiếng Việt — 8 module, 66 chủ đề, từ nền tảng đến thực chiến phỏng vấn.",
   "scripts": {
     "dev": "astro dev",
     "build": "node scripts/check-stats.mjs && astro build",
