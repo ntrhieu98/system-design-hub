@@ -1,24 +1,25 @@
 ---
 title: "Cost optimization — kỹ thuật như một bài toán kinh tế"
-description: "Ở quy mô lớn, chi phí cloud thường là khoản chi lớn thứ hai sau lương. Và nghịch lý: kiến trúc \"đúng kỹ thuật\" có thể tốn gấp 5 lần."
+description: "Ở quy mô lớn, hoá đơn cloud là một trong những khoản chi lớn nhất của công ty công nghệ, và hai kiến trúc cùng \"đúng kỹ thuật\" có thể chênh nhau vài lần về chi phí. Bài này chỉ ra tiền thật sự đi đâu và tối ưu theo thứ tự nào."
 module: 6
 order: 6
 num: "6.6"
 sectionId: "cost"
 ---
-<p>Ở quy mô lớn, chi phí cloud thường là khoản chi lớn thứ hai sau lương. Và nghịch lý: kiến trúc "đúng kỹ thuật" có thể tốn gấp 5 lần. Bài toán tối ưu chi phí là bài toán <span class="kw">đo lường trước, cắt sau</span>.</p>
+<p>Ở quy mô lớn, hoá đơn cloud thường là một trong những khoản chi lớn nhất của công ty công nghệ, chỉ sau lương. Hai kiến trúc cùng "đúng kỹ thuật" có thể chênh nhau vài lần về chi phí. Nguyên tắc của bài này: <span class="kw">đo trước, cắt sau</span>. Cắt mà không đo thì thường cắt nhầm chỗ, hoặc cắt vào phần đang bảo vệ hệ thống.</p>
 
-        <h3>Chi phí thật nằm ở đâu</h3>
+        <h3>Tiền thật sự đi đâu</h3>
+        <p>Bảng dưới là tỉ lệ thường gặp, chỉ để định hướng; hệ thống của bạn có thể khác nhiều. Một khái niệm cần biết trước: <span class="kw">egress</span> (data transfer) là phí cloud tính khi dữ liệu <em>đi ra</em>: ra Internet, sang region khác, và cả sang AZ khác trong cùng region. Dữ liệu đi vào thường miễn phí.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Thành phần</th><th>Tỉ lệ điển hình</th><th>Ghi chú</th></tr></thead>
+            <thead><tr><th>Thành phần</th><th>Tỉ lệ thường gặp</th><th>Ghi chú</th></tr></thead>
             <tbody>
-              <tr><td>Compute (VM/pod)</td><td>30–45%</td><td>Thường bị lãng phí 30–50% do over-provision</td></tr>
-              <tr><td><strong>Egress / data transfer</strong></td><td>10–25%</td><td><span class="kw-r">Khoản bị đánh giá thấp nhất</span> — cross-AZ, ra internet, giữa region</td></tr>
-              <tr><td>Storage</td><td>10–20%</td><td>Tăng đơn điệu, không ai xoá</td></tr>
-              <tr><td>Managed services (DB, cache, queue)</td><td>15–30%</td><td>Phần lớn tốn kém nhất theo đơn vị</td></tr>
-              <tr><td>Observability</td><td>5–15%</td><td><span class="kw-r">Tăng nhanh nhất</span> — log/metrics volume không ai kiểm soát</td></tr>
-              <tr><td>Idle / orphaned</td><td>5–15%</td><td>Volume không gắn, IP không dùng, snapshot cũ, môi trường dev quên tắt</td></tr>
+              <tr><td>Compute (VM, container)</td><td>30–45%</td><td>Hay lãng phí vì đặt máy to hơn cần thiết "cho chắc"</td></tr>
+              <tr><td><strong>Egress / truyền dữ liệu</strong></td><td>10–25%</td><td><span class="kw-r">Khoản hay bị đánh giá thấp nhất</span>: giữa các AZ, ra Internet, giữa các region</td></tr>
+              <tr><td>Storage</td><td>10–20%</td><td>Chỉ tăng chứ không giảm, vì không ai dám xoá</td></tr>
+              <tr><td>Managed service (DB, cache, queue)</td><td>15–30%</td><td>Đắt nhất tính theo mỗi đơn vị tài nguyên</td></tr>
+              <tr><td>Observability (log, metrics, trace)</td><td>5–15%</td><td><span class="kw-r">Thường tăng nhanh nhất</span>: lượng log không ai kiểm soát</td></tr>
+              <tr><td>Tài nguyên bỏ quên</td><td>5–15%</td><td>Ổ đĩa không gắn vào máy nào, IP không dùng, snapshot cũ, môi trường dev quên tắt</td></tr>
             </tbody>
           </table>
         </div>
@@ -26,8 +27,9 @@ sectionId: "cost"
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
-            <div class="callout-title">Con số làm bạn giật mình: cross-AZ</div>
-            <p>Trong AWS, traffic cross-AZ tốn ~$0,01/GB mỗi chiều. Một service gọi DB 1.000 lần/s với response 10KB = 10 MB/s = <strong>25 TB/tháng</strong>. Cross-AZ hai chiều = 50 TB × $0,02 = <strong>$1.000/tháng</strong> chỉ cho việc "nói chuyện giữa các AZ" của <em>một</em> service. Với 20 service, đó là $20.000/tháng không tạo ra giá trị nào cho user. Đây là lý do <strong>zone-aware routing</strong> (route request tới replica cùng AZ) là tối ưu chi phí quan trọng, không chỉ là tối ưu latency.</p>
+            <div class="callout-title">Con số làm bạn giật mình: traffic giữa các AZ</div>
+            <p>Trên AWS, dữ liệu đi giữa hai AZ bị tính khoảng 0,01 USD/GB ở <em>mỗi phía</em> (bên gửi và bên nhận), tức khoảng 0,02 USD cho mỗi GB đi qua. Một service gọi DB 1.000 lần/giây, mỗi lần nhận về 10 KB: 10 MB/s, khoảng <strong>26 TB/tháng</strong>. Nếu toàn bộ đi xuyên AZ: 26.000 GB × 0,02 ≈ <strong>500 USD/tháng</strong>. Với 3 AZ và chia tải ngẫu nhiên, khoảng 2/3 lời gọi đi xuyên AZ, tức khoảng 350 USD/tháng, chỉ cho <em>một</em> cặp service. Nhân với vài chục cặp service, con số lên tới hàng nghìn USD mỗi tháng mà không tạo thêm giá trị gì cho người dùng.</p>
+            <p>Vì vậy <strong>zone-aware routing</strong> (ưu tiên gọi tới bản sao nằm cùng AZ; Kubernetes hỗ trợ qua topology-aware routing) vừa giảm độ trễ vừa giảm chi phí.</p>
           </div>
         </div>
 
@@ -38,16 +40,16 @@ sectionId: "cost"
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">BỐN ĐÒN THEO THỨ TỰ HIỆU QUẢ — làm từ trái sang</text>
+            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">BỐN BƯỚC, TỪ DỄ LÀM ĐẾN KHÓ LÀM: đi từ trái sang phải</text>
 
             <rect x="16" y="36" width="174" height="150" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="103" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">1. XOÁ LÃNG PHÍ</text>
             <text x="103" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">giảm 5–20%, 1 tuần</text>
-            <text x="30" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• volume không gắn</text>
+            <text x="30" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• ổ đĩa không gắn vào máy</text>
             <text x="30" y="118" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• IP/ELB không dùng</text>
-            <text x="30" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• snapshot &gt; 90 ngày</text>
+            <text x="30" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• snapshot cũ &gt; 90 ngày</text>
             <text x="30" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• dev/staging chạy 24/7</text>
-            <text x="30" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• log retention vô hạn</text>
+            <text x="30" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• giữ log mãi mãi</text>
 
             <rect x="206" y="36" width="174" height="150" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="293" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">2. RIGHT-SIZING</text>
@@ -55,60 +57,62 @@ sectionId: "cost"
             <text x="220" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• CPU thật &lt; 20% ⇒ giảm</text>
             <text x="220" y="118" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• memory thật &lt; 40% ⇒ giảm</text>
             <text x="220" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• đặt request đúng cho K8s</text>
-            <text x="220" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• dùng ARM (Graviton) −20%</text>
-            <text x="220" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• đo p95, không đo peak</text>
+            <text x="220" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• chuyển sang ARM (Graviton): −20%</text>
+            <text x="220" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• nhìn p95 nhiều tuần, không nhìn 1 đỉnh</text>
 
             <rect x="396" y="36" width="174" height="150" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="483" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">3. PRICING MODEL</text>
             <text x="483" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#b45309">giảm 30–60%, ngay</text>
-            <text x="410" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Savings Plan 1–3 năm: −40%</text>
-            <text x="410" y="118" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Spot cho batch/CI: −70%</text>
-            <text x="410" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• S3 tiering (Glacier): −80%</text>
-            <text x="410" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• reserved DB instance: −35%</text>
-            <text x="410" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• không có workload tĩnh ⇒</text>
-            <text x="410" y="178" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">  Savings Plan cam kết sai = lỗ</text>
+            <text x="410" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Savings Plan 1–3 năm: −30 tới −60%</text>
+            <text x="410" y="118" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Spot cho batch/CI: −60 tới −90%</text>
+            <text x="410" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• dữ liệu lạnh sang Glacier: −80%+</text>
+            <text x="410" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• reserved DB instance: −30 tới −40%</text>
+            <text x="410" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• cam kết nhiều hơn mức dùng</text>
+            <text x="410" y="178" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">  thật = trả tiền cho thứ không dùng</text>
 
             <rect x="586" y="36" width="158" height="150" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="665" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">4. KIẾN TRÚC</text>
             <text x="665" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8c4fff">giảm 50%+, 6 tháng</text>
-            <text x="600" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• cache giảm egress DB</text>
+            <text x="600" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• cache giảm tải DB</text>
             <text x="600" y="118" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• zone-aware routing</text>
-            <text x="600" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• batch thay vì per-request</text>
+            <text x="600" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• gộp lô thay vì từng request</text>
             <text x="600" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• archive sang object store</text>
-            <text x="600" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• giảm telemetry volume</text>
+            <text x="600" y="166" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• giảm lượng log/metrics</text>
 
             <rect x="16" y="204" width="360" height="90" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Ba thứ thường bị bỏ quên nhất</text>
-            <text x="34" y="250" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">1. Observability: log 100% request với full body →</text>
-            <text x="34" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">   vài TB/ngày, tốn hơn cả compute. Sample 1–10%.</text>
-            <text x="34" y="284" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">2. Cross-AZ traffic: bật zone-aware routing.</text>
+            <text x="34" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Ba khoản hay bị bỏ quên</text>
+            <text x="34" y="250" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">1. Observability: log mọi request kèm toàn bộ body</text>
+            <text x="34" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">   có thể ra vài TB/ngày, tốn hơn cả compute.</text>
+            <text x="34" y="284" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">2. Traffic giữa các AZ: bật zone-aware routing.</text>
 
             <rect x="392" y="204" width="352" height="90" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="410" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515"> 3. Môi trường non-prod</text>
-            <text x="410" y="250" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Dev/staging chạy 24/7 với size bằng production là</text>
-            <text x="410" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">lãng phí 20–30% hoá đơn. Lịch tắt 19h–7h và</text>
-            <text x="410" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">cuối tuần giảm 60% mà không ai phàn nàn.</text>
+            <text x="410" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">3. Môi trường dev/staging</text>
+            <text x="410" y="250" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Dev/staging chạy 24/7 với cấu hình như production</text>
+            <text x="410" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">có thể chiếm 20–30% hoá đơn. Tắt từ 19h tới 7h</text>
+            <text x="410" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">và cuối tuần giảm khoảng 60% chi phí của chúng.</text>
 
             <rect x="16" y="310" width="728" height="76" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Đo chi phí theo đơn vị nghiệp vụ — nguyên tắc quan trọng nhất</text>
-            <text x="34" y="356" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Không ai tối ưu được "hoá đơn $50k". Hãy quy về: <strong>cost per 1.000 request</strong>, <strong>cost per active user</strong>, <strong>cost per order</strong>.</text>
-            <text x="34" y="374" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Khi có con số đó, team mới thấy tác động của việc thêm 1 query N+1 hoặc cache hit ratio giảm 5%. Đây là gắn tag resource theo team/service (cost allocation tags) ngay từ đầu.</text>
+            <text x="34" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Đo chi phí theo đơn vị nghiệp vụ: nguyên tắc quan trọng nhất</text>
+            <text x="34" y="356" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Không ai tối ưu được "hoá đơn 50.000 USD/tháng". Hãy quy về chi phí trên 1.000 request, trên mỗi người dùng, trên mỗi đơn hàng.</text>
+            <text x="34" y="374" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Muốn vậy phải gắn tag team/service cho mọi tài nguyên ngay từ đầu. Khi đó mới thấy một truy vấn N+1 mới tốn thêm bao nhiêu.</text>
           </svg>
-          <div class="diagram-cap">Hình 6.5 — Tối ưu chi phí: làm từ trái sang, đừng bắt đầu bằng việc đổi kiến trúc</div>
+          <div class="diagram-cap">Hình 6.6 — Tối ưu chi phí: làm từ trái sang, đừng bắt đầu bằng việc đổi kiến trúc</div>
         </div>
 
-        <h3>Những quyết định kiến trúc tác động chi phí nhiều nhất</h3>
+        <p>Giải thích vài thuật ngữ trong hình. <strong>Right-sizing</strong> là chỉnh kích thước máy cho khớp mức dùng thật. <strong>Savings Plan / Reserved Instance</strong> là cam kết dùng một lượng tài nguyên trong 1–3 năm để được giảm giá; cam kết thừa thì vẫn phải trả. <strong>Spot instance</strong> là máy dư của cloud bán rẻ, nhưng có thể bị thu hồi với vài phút báo trước, nên chỉ hợp với việc chạy lại được (batch, CI). <strong>Tiering</strong> là chuyển dữ liệu ít truy cập sang lớp lưu trữ rẻ hơn nhưng lấy ra chậm hơn.</p>
+
+        <h3>Quyết định kiến trúc ảnh hưởng chi phí nhiều nhất</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Quyết định</th><th>Tác động chi phí</th><th>Ghi chú</th></tr></thead>
+            <thead><tr><th>Quyết định</th><th>Ảnh hưởng chi phí</th><th>Ghi chú</th></tr></thead>
             <tbody>
-              <tr><td>Chatty API (N+1 qua mạng)</td><td><span class="kw-r">Rất lớn</span> — mỗi round-trip tốn latency + egress</td><td>Gộp bằng batch API hoặc GraphQL/field selection</td></tr>
-              <tr><td>Không cache</td><td>Lớn — DB phải to hơn, thêm replica</td><td>Cache là tối ưu chi phí, không chỉ latency</td></tr>
-              <tr><td>Log/metrics không sample</td><td>Lớn và tăng nhanh</td><td>Sample traces 1–10%, log chỉ giữ 7–30 ngày</td></tr>
-              <tr><td>Multi-region active-active</td><td><span class="kw-r">2–3×</span> toàn bộ</td><td>Chỉ khi thật cần; warm standby rẻ hơn 60%</td></tr>
-              <tr><td>Managed service thay vì tự vận hành</td><td>Thường <span class="kw-g">rẻ hơn</span> khi tính lương người vận hành</td><td>RDS đắt hơn EC2 + Postgres ~2×, nhưng rẻ hơn 0,5 FTE</td></tr>
-              <tr><td>Chọn đúng storage tier</td><td>Rất lớn — S3 Standard vs Glacier = 10×</td><td>Lifecycle policy ngay từ ngày đầu</td></tr>
-              <tr><td>Serverless cho traffic bursty</td><td><span class="kw-g">Rẻ hơn</span> khi tải thấp, <span class="kw-r">đắt hơn</span> khi tải cao liên tục</td><td>Lambda rẻ dưới ~10% utilization; trên đó container rẻ hơn</td></tr>
+              <tr><td>API "lắm lời" (N+1 qua mạng)</td><td><span class="kw-r">Rất lớn</span>: mỗi lần gọi tốn CPU hai đầu, độ trễ, và phí egress nếu xuyên AZ</td><td>Gộp bằng batch API, hoặc chỉ lấy đúng trường cần</td></tr>
+              <tr><td>Không có cache</td><td>Lớn: DB phải to hơn, thêm replica</td><td>Cache là tối ưu chi phí, không chỉ tối ưu độ trễ</td></tr>
+              <tr><td>Log/trace không lấy mẫu</td><td>Lớn và tăng nhanh</td><td>Lấy mẫu trace 1–10%, giảm log mức debug, giữ log 7–30 ngày rồi chuyển sang kho rẻ</td></tr>
+              <tr><td>Multi-region active-active</td><td><span class="kw-r">Gấp 2–3 lần</span> toàn bộ</td><td>Chỉ khi thật cần; warm standby rẻ hơn nhiều (bài 6.5)</td></tr>
+              <tr><td>Managed service thay vì tự vận hành</td><td>Thường <span class="kw-g">rẻ hơn</span> khi tính cả lương người vận hành</td><td>RDS đắt hơn tự cài Postgres trên EC2 khoảng 1,5–2 lần, nhưng rẻ hơn nửa kỹ sư làm toàn thời gian</td></tr>
+              <tr><td>Chọn đúng lớp lưu trữ</td><td>Rất lớn: S3 Standard đắt hơn Glacier Deep Archive khoảng 20 lần</td><td>Đặt lifecycle policy (tự chuyển lớp theo tuổi dữ liệu) ngay từ đầu</td></tr>
+              <tr><td>Serverless cho traffic thất thường</td><td><span class="kw-g">Rẻ hơn</span> khi tải thấp hoặc từng đợt, <span class="kw-r">đắt hơn</span> khi tải cao liên tục</td><td>Kinh nghiệm: máy chạy liên tục mà tải trung bình thấp thì serverless lợi; tải cao đều đặn thì container lợi hơn</td></tr>
             </tbody>
           </table>
         </div>
@@ -116,7 +120,21 @@ sectionId: "cost"
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Đừng tối ưu chi phí bằng cách giảm reliability</div>
-            <p>Có một ranh giới rõ: cắt lãng phí là tốt, cắt redundancy là nguy hiểm. Bỏ read replica, giảm từ 3 AZ xuống 2, tắt backup cross-region — những thứ này tiết kiệm 20–30% nhưng biến một sự cố nhỏ thành thảm hoạ. Quy tắc: <strong>tối ưu chi phí trên phần thừa, không tối ưu trên phần bảo vệ</strong>. Và luôn tính chi phí của downtime: nếu 1 giờ downtime tốn $50k doanh thu + mất uy tín, thì tiết kiệm $2k/tháng bằng cách bỏ redundancy là quyết định tồi. Con số nên có trong đầu khi tranh luận: chi phí downtime thường gấp 10–100× chi phí hạ tầng tiết kiệm được.</p>
+            <div class="callout-title">Đừng tiết kiệm bằng cách giảm độ tin cậy</div>
+            <p>Có một ranh giới rõ: cắt lãng phí là tốt, cắt phần dự phòng là nguy hiểm. Bỏ read replica, giảm từ 3 AZ xuống 1, tắt backup sang region khác có thể tiết kiệm 20–30%, nhưng biến một sự cố nhỏ thành thảm hoạ. Quy tắc: <strong>tối ưu trên phần thừa, không tối ưu trên phần bảo vệ</strong>. Luôn so với chi phí khi hệ thống ngừng: nếu 1 giờ ngừng hoạt động làm mất 50.000 USD doanh thu cộng uy tín, thì tiết kiệm 2.000 USD/tháng bằng cách bỏ dự phòng là quyết định tồi.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Đo trước, cắt sau. Gắn tag cho tài nguyên và đo chi phí theo đơn vị nghiệp vụ (mỗi request, mỗi user, mỗi đơn hàng).</li>
+              <li>Thứ tự: xoá lãng phí → right-sizing → mô hình giá (Savings Plan, Spot) → đổi kiến trúc.</li>
+              <li>Egress, đặc biệt là traffic giữa các AZ, và observability là hai khoản hay bị đánh giá thấp.</li>
+              <li>Cache, zone-aware routing, lifecycle policy cho storage là các tối ưu kiến trúc đáng tiền.</li>
+              <li>Không cắt phần dự phòng để tiết kiệm; so với chi phí của một lần ngừng hoạt động.</li>
+            </ul>
           </div>
         </div>

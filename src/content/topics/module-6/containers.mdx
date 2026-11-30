@@ -1,70 +1,141 @@
 ---
 title: "Container & Kubernetes — mô hình khai báo"
-description: "Sự thay đổi tư duy lớn nhất khi lên cloud-native không phải công nghệ mà là khai báo thay vì ra lệnh: bạn nói \"tôi muốn 3 replica đang chạy\", hệ thống tự lo phần còn lại."
+description: "Thay đổi tư duy lớn nhất khi lên cloud-native là khai báo thay vì ra lệnh: bạn nói \"tôi muốn 3 bản đang chạy\", hệ thống tự lo phần còn lại. Bài này giải thích container, các khái niệm Kubernetes cốt lõi, và những lỗi cấu hình hay làm sập production."
 module: 6
 order: 2
 num: "6.2"
 sectionId: "containers"
 ---
-<p>Sự thay đổi tư duy lớn nhất khi lên cloud-native không phải công nghệ mà là <span class="kw">khai báo thay vì ra lệnh</span>: bạn nói "tôi muốn 3 replica đang chạy", hệ thống tự lo phần còn lại. Kiểm tra nó đang chạy và sửa khi sai — đó là <span class="kw-y">reconcile loop</span>.</p>
+<p>Trước đây, triển khai ứng dụng là một chuỗi lệnh: SSH vào máy, cài thư viện, chạy chương trình, và nếu chương trình chết lúc 3 giờ sáng thì có người phải dậy chạy lại. Cloud-native đổi cách nghĩ đó thành <span class="kw">khai báo thay vì ra lệnh</span>: bạn ghi ra trạng thái mong muốn ("tôi muốn 3 bản của order-api đang chạy"), còn hệ thống liên tục so sánh thực tế với mong muốn và tự sửa chênh lệch. Vòng lặp so sánh và sửa đó gọi là <span class="kw-y">reconcile loop</span> (vòng lặp đối chiếu).</p>
 
-        <h3>Container vs VM</h3>
+        <h3>Container là gì, khác VM thế nào</h3>
+        <p><span class="kw">Container</span> là cách đóng gói ứng dụng cùng mọi thứ nó cần (thư viện, runtime, file cấu hình) thành một <strong>image</strong>, để chạy giống hệt nhau trên laptop, máy CI và server. Khác với máy ảo (VM), container không mang theo cả hệ điều hành: mọi container trên một máy dùng chung kernel Linux của máy đó. Kernel dùng <em>namespace</em> để mỗi container chỉ thấy tiến trình, mạng, file của riêng nó, và <em>cgroup</em> để giới hạn CPU, RAM nó được dùng.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Tiêu chí</th><th>VM</th><th>Container</th></tr></thead>
             <tbody>
-              <tr><td>Khởi động</td><td>30s – 2 phút (boot OS)</td><td><span class="kw-g">0,5 – 5s</span></td></tr>
-              <tr><td>Kích thước</td><td>GB (cả OS)</td><td>10–500 MB (chỉ app + lib)</td></tr>
-              <tr><td>Cô lập</td><td><span class="kw-g">Mạnh</span> (hypervisor, kernel riêng)</td><td>Yếu hơn (chung kernel, namespace + cgroup)</td></tr>
-              <tr><td>Mật độ</td><td>Vài chục/host</td><td>Hàng trăm/host</td></tr>
-              <tr><td>Phù hợp</td><td>Workload tin cậy thấp, cần kernel riêng, Windows</td><td>Hầu hết microservices, batch job, CI</td></tr>
+              <tr><td>Khởi động</td><td>Hàng chục giây tới vài phút (phải boot cả OS)</td><td><span class="kw-g">Dưới 1 giây tới vài giây</span> (chỉ khởi động tiến trình)</td></tr>
+              <tr><td>Kích thước</td><td>Vài GB (cả OS)</td><td>Vài chục tới vài trăm MB (app + thư viện)</td></tr>
+              <tr><td>Cô lập</td><td><span class="kw-g">Mạnh</span>: hypervisor, mỗi VM một kernel riêng</td><td>Yếu hơn: chung kernel, lỗ hổng kernel có thể ảnh hưởng mọi container</td></tr>
+              <tr><td>Mật độ</td><td>Vài chục VM mỗi máy</td><td>Hàng trăm container mỗi máy</td></tr>
+              <tr><td>Phù hợp</td><td>Chạy code không tin cậy của người khác, cần kernel riêng hoặc OS khác</td><td>Hầu hết service web, batch job, CI</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Hai loại này không loại trừ nhau. Trên cloud, container thường chạy <em>bên trong</em> VM. Khi cần chạy code của khách hàng (như AWS Lambda), người ta dùng microVM như Firecracker hoặc sandbox như gVisor để có cô lập gần bằng VM mà khởi động gần nhanh như container.</p>
 
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Image layers và tại sao build lại nhanh</div>
-            <p>Image là chồng layer bất biến. Dockerfile dòng nào cũng tạo một layer; nếu dòng đó và mọi dòng trước không đổi, layer được lấy từ cache. Vì vậy thứ tự Dockerfile quan trọng: <strong>copy <code>package.json</code> và chạy install TRƯỚC, copy source code SAU</strong>. Nếu copy source trước, mỗi lần sửa một dòng code là phải cài lại toàn bộ dependency — build từ 10s thành 5 phút. Đây là tối ưu #1 cho DX mà nhiều team vẫn làm sai.</p>
+            <div class="callout-title">Image layer và vì sao thứ tự Dockerfile quan trọng</div>
+            <p>Image là một chồng <em>layer</em> chỉ đọc. Mỗi lệnh trong Dockerfile tạo một layer. Khi build lại, nếu một lệnh và mọi lệnh phía trên nó không đổi, Docker dùng lại layer cũ trong cache. Vì vậy: <strong>copy <code>package.json</code> và cài dependency TRƯỚC, copy source code SAU</strong>. Làm ngược lại thì mỗi lần sửa một dòng code là phải cài lại toàn bộ dependency, build từ vài giây thành vài phút.</p>
           </div>
         </div>
 
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">DOCKERFILE</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com"># Multi-stage: image cuối không chứa build tool</span>&#10;<span class="c-key">FROM</span> node:22-alpine <span class="c-key">AS</span> build&#10;<span class="c-key">WORKDIR</span> /app&#10;<span class="c-com"># 1. Dependency trước — cache được khi chỉ đổi code</span>&#10;<span class="c-key">COPY</span> package.json pnpm-lock.yaml ./&#10;<span class="c-key">RUN</span> corepack enable &amp;&amp; pnpm install --frozen-lockfile&#10;<span class="c-com"># 2. Source sau</span>&#10;<span class="c-key">COPY</span> . .&#10;<span class="c-key">RUN</span> pnpm build&#10;&#10;<span class="c-key">FROM</span> node:22-alpine&#10;<span class="c-key">WORKDIR</span> /app&#10;<span class="c-key">RUN</span> addgroup -S app &amp;&amp; adduser -S app -G app&#10;<span class="c-key">COPY</span> --from=build --chown=app:app /app/dist ./dist&#10;<span class="c-key">COPY</span> --from=build --chown=app:app /app/node_modules ./node_modules&#10;<span class="c-com"># Không chạy root — bắt buộc cho production</span>&#10;<span class="c-key">USER</span> app&#10;<span class="c-key">EXPOSE</span> 3000&#10;<span class="c-com"># Exec form: signal (SIGTERM) tới đúng process, không qua shell</span>&#10;<span class="c-key">CMD</span> [<span class="c-str">"node"</span>, <span class="c-str">"dist/server.js"</span>]</code></pre>
+          <pre><code><span class="c-com"># Multi-stage: stage 1 build, stage 2 chỉ chứa thứ cần để chạy</span>&#10;<span class="c-key">FROM</span> node:22-alpine <span class="c-key">AS</span> build&#10;<span class="c-key">WORKDIR</span> /app&#10;<span class="c-com"># 1. Dependency trước: dòng này dùng lại cache khi chỉ sửa code</span>&#10;<span class="c-key">COPY</span> package.json pnpm-lock.yaml ./&#10;<span class="c-key">RUN</span> corepack enable &amp;&amp; pnpm install --frozen-lockfile&#10;<span class="c-com"># 2. Source sau</span>&#10;<span class="c-key">COPY</span> . .&#10;<span class="c-key">RUN</span> pnpm build&#10;<span class="c-com"># Bỏ devDependencies (typescript, test tool...) trước khi copy sang image cuối</span>&#10;<span class="c-key">RUN</span> pnpm prune --prod&#10;&#10;<span class="c-key">FROM</span> node:22-alpine&#10;<span class="c-key">WORKDIR</span> /app&#10;<span class="c-key">RUN</span> addgroup -S app &amp;&amp; adduser -S app -G app&#10;<span class="c-key">COPY</span> --from=build --chown=app:app /app/dist ./dist&#10;<span class="c-key">COPY</span> --from=build --chown=app:app /app/node_modules ./node_modules&#10;<span class="c-com"># Không chạy bằng root: container bị chiếm thì kẻ tấn công cũng ít quyền hơn</span>&#10;<span class="c-key">USER</span> app&#10;<span class="c-key">EXPOSE</span> 3000&#10;<span class="c-com"># Dạng mảng (exec form): SIGTERM tới thẳng node, không bị shell nuốt mất</span>&#10;<span class="c-key">CMD</span> [<span class="c-str">"node"</span>, <span class="c-str">"dist/server.js"</span>]</code></pre>
         </div>
 
-        <h3>Kubernetes — bốn khái niệm đủ dùng</h3>
+        <h3>Kubernetes: bốn khái niệm đủ dùng</h3>
+        <p><span class="kw">Kubernetes</span> (K8s) là hệ thống điều phối container trên nhiều máy (gọi là <em>node</em>). Bạn gửi cho nó các file YAML mô tả trạng thái mong muốn; nó lưu vào <em>etcd</em> (kho key-value dùng Raft, bài 4.3), rồi các <em>controller</em> chạy reconcile loop để biến mong muốn thành thực tế.</p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 760 320" role="img" aria-label="Reconcile loop của Kubernetes: file YAML khai báo 3 replica được lưu vào API server và etcd; controller đọc mong muốn, đếm thực tế chỉ còn 2 pod vì một pod chết, rồi tạo thêm một pod mới">
+            <defs>
+              <marker id="m62" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
+              </marker>
+              <marker id="m62g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="#10b981"/>
+              </marker>
+            </defs>
+            <rect x="16" y="40" width="150" height="70" rx="8" fill="#fff7ed" stroke="#151515" stroke-width="2"/>
+            <text x="91" y="64" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">deployment.yaml</text>
+            <text x="91" y="86" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">replicas: 3</text>
+            <text x="91" y="128" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">bạn khai báo mong muốn</text>
+
+            <path d="M166,75 L198,75" stroke="#505a68" stroke-width="2" marker-end="url(#m62)"/>
+            <text x="182" y="68" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#505a68">apply</text>
+
+            <rect x="200" y="40" width="180" height="70" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="290" y="68" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">API server + etcd</text>
+            <text x="290" y="88" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">lưu trạng thái mong muốn</text>
+
+            <path d="M290,110 L290,146" stroke="#505a68" stroke-width="2" marker-end="url(#m62)"/>
+            <text x="298" y="132" font-family="JetBrains Mono, monospace" font-size="7.5" fill="#505a68">watch</text>
+
+            <rect x="200" y="148" width="180" height="126" rx="8" fill="#fef9c3" stroke="#151515" stroke-width="2"/>
+            <text x="290" y="170" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Controller</text>
+            <text x="214" y="194" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#151515">① Mong muốn: 3 pod</text>
+            <text x="214" y="214" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#151515">② Thực tế: còn 2 pod sống</text>
+            <text x="214" y="234" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#10b981">③ Chênh 1: tạo thêm 1 pod</text>
+            <text x="214" y="258" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">↻ lặp lại liên tục, mãi mãi</text>
+
+            <rect x="420" y="40" width="324" height="184" rx="10" fill="#f8fafc" stroke="#151515" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="436" y="60" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#505a68">CLUSTER</text>
+
+            <rect x="440" y="72" width="140" height="132" rx="8" fill="#ffffff" stroke="#151515" stroke-width="2"/>
+            <text x="510" y="90" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#505a68">node 1</text>
+            <rect x="454" y="104" width="112" height="36" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="510" y="126" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#151515">pod ✓</text>
+            <rect x="454" y="152" width="112" height="36" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="510" y="174" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#151515">pod ✓</text>
+
+            <rect x="598" y="72" width="132" height="132" rx="8" fill="#ffffff" stroke="#151515" stroke-width="2"/>
+            <text x="664" y="90" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#505a68">node 2</text>
+            <rect x="610" y="104" width="108" height="36" rx="6" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="664" y="126" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#ef4444">pod ✗ chết</text>
+            <rect x="610" y="152" width="108" height="36" rx="6" fill="#ecfdf5" stroke="#10b981" stroke-width="2" stroke-dasharray="5 3"/>
+            <text x="664" y="174" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#10b981">pod mới</text>
+
+            <path d="M420,204 L382,204" stroke="#505a68" stroke-width="2" marker-end="url(#m62)"/>
+            <text x="401" y="197" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#505a68">②</text>
+
+            <path d="M380,252 L664,252 L664,190" fill="none" stroke="#10b981" stroke-width="2" marker-end="url(#m62g)"/>
+            <text x="520" y="246" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">③ tạo pod (scheduler chọn node, kubelet chạy)</text>
+
+            <text x="16" y="300" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Bạn không ra lệnh "chạy thêm 1 pod". Bạn chỉ khai báo con số 3; controller tự kéo thực tế về đúng con số đó, kể cả lúc 3 giờ sáng.</text>
+          </svg>
+          <div class="diagram-cap">Hình 6.2 — Reconcile loop: so sánh mong muốn với thực tế, rồi sửa chênh lệch, lặp lại mãi</div>
+        </div>
+
         <ul class="list-bullet">
-          <li><span class="kw">Pod:</span> đơn vị nhỏ nhất, chứa 1+ container chia sẻ network namespace. Thường 1 container chính + sidecar. Pod là <em>ephemeral</em> — không bao giờ giả định nó tồn tại.</li>
-          <li><span class="kw">Deployment:</span> quản lý replica của pod, hỗ trợ rolling update và rollback. Đây là thứ bạn dùng cho stateless app.</li>
-          <li><span class="kw">Service:</span> tên DNS + load balancing ổn định cho tập pod luôn thay đổi (ClusterIP, NodePort, LoadBalancer).</li>
-          <li><span class="kw">StatefulSet:</span> cho workload cần identity ổn định (DB, Kafka broker) — pod giữ tên, PVC giữ volume, khởi động theo thứ tự.</li>
+          <li><span class="kw">Pod:</span> đơn vị nhỏ nhất K8s chạy, gồm một hoặc vài container dùng chung địa chỉ IP. Thường là 1 container chính, có thể kèm container phụ (<em>sidecar</em>, ví dụ proxy của service mesh ở bài 6.3). Pod là <em>tạm thời</em>: có thể bị xoá và tạo lại ở node khác bất cứ lúc nào, với IP mới. Đừng bao giờ giả định một pod sẽ sống mãi.</li>
+          <li><span class="kw">Deployment:</span> giữ đúng số bản (replica) của một pod, hỗ trợ cập nhật cuốn chiếu (rolling update) và quay lại bản cũ (rollback). Dùng cho ứng dụng <em>stateless</em> (không lưu dữ liệu trên đĩa của chính nó).</li>
+          <li><span class="kw">Service:</span> vì pod đến rồi đi, IP thay đổi liên tục, Service cho một tên DNS cố định (ví dụ <code>order-api</code>) và tự chia tải tới các pod đang sẵn sàng. Kiểu <code>ClusterIP</code> chỉ dùng trong cluster; <code>LoadBalancer</code> mở ra ngoài qua load balancer của cloud.</li>
+          <li><span class="kw">StatefulSet:</span> cho ứng dụng cần danh tính ổn định như database, Kafka broker. Mỗi pod giữ tên cố định (<code>kafka-0</code>, <code>kafka-1</code>), gắn với ổ đĩa riêng (PersistentVolumeClaim) đi theo nó khi bị tạo lại, và khởi động theo thứ tự.</li>
         </ul>
 
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">YAML</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-key">apiVersion</span>: apps/v1&#10;<span class="c-key">kind</span>: Deployment&#10;<span class="c-key">metadata</span>:&#10;  <span class="c-key">name</span>: order-api&#10;<span class="c-key">spec</span>:&#10;  <span class="c-key">replicas</span>: <span class="c-num">3</span>&#10;  <span class="c-key">strategy</span>:&#10;    <span class="c-key">type</span>: RollingUpdate&#10;    <span class="c-key">rollingUpdate</span>: &#123; <span class="c-key">maxSurge</span>: <span class="c-num">1</span>, <span class="c-key">maxUnavailable</span>: <span class="c-num">0</span> &#125;  <span class="c-com"># không giảm capacity</span>&#10;  <span class="c-key">selector</span>: &#123; <span class="c-key">matchLabels</span>: &#123; <span class="c-key">app</span>: order-api &#125; &#125;&#10;  <span class="c-key">template</span>:&#10;    <span class="c-key">metadata</span>: &#123; <span class="c-key">labels</span>: &#123; <span class="c-key">app</span>: order-api &#125; &#125;&#10;    <span class="c-key">spec</span>:&#10;      <span class="c-key">terminationGracePeriodSeconds</span>: <span class="c-num">30</span>&#10;      <span class="c-key">containers</span>:&#10;        - <span class="c-key">name</span>: api&#10;          <span class="c-key">image</span>: registry/order-api:1.4.2      <span class="c-com"># tag cố định, không dùng :latest</span>&#10;          <span class="c-key">ports</span>: [&#123; <span class="c-key">containerPort</span>: <span class="c-num">3000</span> &#125;]&#10;          <span class="c-key">resources</span>:&#10;            <span class="c-key">requests</span>: &#123; <span class="c-key">cpu</span>: <span class="c-num">200m</span>, <span class="c-key">memory</span>: <span class="c-num">256Mi</span> &#125;   <span class="c-com"># scheduler dùng để chọn node</span>&#10;            <span class="c-key">limits</span>:   &#123; <span class="c-key">cpu</span>: <span class="c-num">1000m</span>, <span class="c-key">memory</span>: <span class="c-num">512Mi</span> &#125;  <span class="c-com"># vượt memory → OOMKilled</span>&#10;          <span class="c-key">readinessProbe</span>:                       <span class="c-com"># fail → rút khỏi Service</span>&#10;            <span class="c-key">httpGet</span>: &#123; <span class="c-key">path</span>: /health/ready, <span class="c-key">port</span>: <span class="c-num">3000</span> &#125;&#10;            <span class="c-key">initialDelaySeconds</span>: <span class="c-num">5</span>&#10;            <span class="c-key">periodSeconds</span>: <span class="c-num">5</span>&#10;          <span class="c-key">livenessProbe</span>:                        <span class="c-com"># fail → restart container</span>&#10;            <span class="c-key">httpGet</span>: &#123; <span class="c-key">path</span>: /health/live, <span class="c-key">port</span>: <span class="c-num">3000</span> &#125;&#10;            <span class="c-key">periodSeconds</span>: <span class="c-num">10</span>&#10;            <span class="c-key">failureThreshold</span>: <span class="c-num">3</span>&#10;          <span class="c-key">lifecycle</span>:&#10;            <span class="c-key">preStop</span>:&#10;              <span class="c-key">exec</span>: &#123; <span class="c-key">command</span>: [<span class="c-str">"sh"</span>, <span class="c-str">"-c"</span>, <span class="c-str">"sleep 5"</span>] &#125;  <span class="c-com"># chờ LB cập nhật</span></code></pre>
+          <pre><code><span class="c-key">apiVersion</span>: apps/v1&#10;<span class="c-key">kind</span>: Deployment&#10;<span class="c-key">metadata</span>:&#10;  <span class="c-key">name</span>: order-api&#10;<span class="c-key">spec</span>:&#10;  <span class="c-key">replicas</span>: <span class="c-num">3</span>&#10;  <span class="c-key">strategy</span>:&#10;    <span class="c-key">type</span>: RollingUpdate&#10;    <span class="c-key">rollingUpdate</span>: &#123; <span class="c-key">maxSurge</span>: <span class="c-num">1</span>, <span class="c-key">maxUnavailable</span>: <span class="c-num">0</span> &#125;  <span class="c-com"># thêm 1 pod mới trước, không bớt pod cũ nào</span>&#10;  <span class="c-key">selector</span>: &#123; <span class="c-key">matchLabels</span>: &#123; <span class="c-key">app</span>: order-api &#125; &#125;&#10;  <span class="c-key">template</span>:&#10;    <span class="c-key">metadata</span>: &#123; <span class="c-key">labels</span>: &#123; <span class="c-key">app</span>: order-api &#125; &#125;&#10;    <span class="c-key">spec</span>:&#10;      <span class="c-key">terminationGracePeriodSeconds</span>: <span class="c-num">30</span>  <span class="c-com"># phải lớn hơn preStop + thời gian app tự tắt</span>&#10;      <span class="c-key">containers</span>:&#10;        - <span class="c-key">name</span>: api&#10;          <span class="c-key">image</span>: registry/order-api:1.4.2      <span class="c-com"># tag cố định, không dùng :latest</span>&#10;          <span class="c-key">ports</span>: [&#123; <span class="c-key">containerPort</span>: <span class="c-num">3000</span> &#125;]&#10;          <span class="c-key">resources</span>:&#10;            <span class="c-key">requests</span>: &#123; <span class="c-key">cpu</span>: <span class="c-num">200m</span>, <span class="c-key">memory</span>: <span class="c-num">256Mi</span> &#125;   <span class="c-com"># lượng tối thiểu, scheduler dùng để chọn node</span>&#10;            <span class="c-key">limits</span>:   &#123; <span class="c-key">cpu</span>: <span class="c-num">1000m</span>, <span class="c-key">memory</span>: <span class="c-num">512Mi</span> &#125;  <span class="c-com"># vượt memory → bị kill (OOMKilled)</span>&#10;          <span class="c-key">readinessProbe</span>:                       <span class="c-com"># fail → tạm ngừng nhận traffic</span>&#10;            <span class="c-key">httpGet</span>: &#123; <span class="c-key">path</span>: /health/ready, <span class="c-key">port</span>: <span class="c-num">3000</span> &#125;&#10;            <span class="c-key">initialDelaySeconds</span>: <span class="c-num">5</span>&#10;            <span class="c-key">periodSeconds</span>: <span class="c-num">5</span>&#10;          <span class="c-key">livenessProbe</span>:                        <span class="c-com"># fail → restart container</span>&#10;            <span class="c-key">httpGet</span>: &#123; <span class="c-key">path</span>: /health/live, <span class="c-key">port</span>: <span class="c-num">3000</span> &#125;&#10;            <span class="c-key">periodSeconds</span>: <span class="c-num">10</span>&#10;            <span class="c-key">failureThreshold</span>: <span class="c-num">3</span>&#10;          <span class="c-key">lifecycle</span>:&#10;            <span class="c-key">preStop</span>:&#10;              <span class="c-key">exec</span>: &#123; <span class="c-key">command</span>: [<span class="c-str">"sh"</span>, <span class="c-str">"-c"</span>, <span class="c-str">"sleep 5"</span>] &#125;  <span class="c-com"># chờ LB ngừng gửi traffic tới</span></code></pre>
         </div>
 
+        <p>Phân biệt hai loại probe trong file trên: <strong>readiness</strong> trả lời "pod này đã sẵn sàng nhận request chưa?" (fail thì tạm rút khỏi Service, không restart); <strong>liveness</strong> trả lời "tiến trình này có bị treo không?" (fail thì restart container).</p>
+
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Ba lỗi Kubernetes làm sập production nhiều nhất</div>
-            <p><strong>1. Không có <code>preStop</code> sleep:</strong> khi pod bị xoá, K8s gửi SIGTERM và rút pod khỏi Service <em>gần như đồng thời</em>. Nhưng load balancer cần 1–5 giây để cập nhật. Trong khoảng đó, traffic vẫn được đẩy tới pod đang tắt → <span class="kw-r">502 hàng loạt mỗi lần deploy</span>. Sửa: thêm <code>preStop: sleep 5</code>. <strong>2. Liveness probe kiểm tra dependency:</strong> nếu <code>/health/live</code> ping DB, DB chậm 30s → tất cả pod bị restart <em>cùng lúc</em> → toàn hệ thống sập vì một DB chậm. Liveness chỉ nên kiểm tra process còn phản hồi, không kiểm tra dependency. <strong>3. CPU limit quá thấp:</strong> CPU limit gây throttling, không chỉ giới hạn mà còn làm chậm đột ngột. Với app latency-sensitive, đặt CPU limit = 2–3× request hoặc bỏ limit (chỉ đặt request). Đây là chủ đề gây tranh cãi nhưng với hầu hết workload, <code>request</code> là đủ để scheduler hoạt động đúng.</p>
+            <div class="callout-title">Ba lỗi Kubernetes hay làm sập production</div>
+            <ol class="list-num">
+              <li><strong>Thiếu <code>preStop</code> sleep.</strong> Khi xoá pod, K8s làm hai việc <em>song song</em>: báo pod tắt (chạy preStop rồi gửi SIGTERM) và rút pod khỏi danh sách endpoint của Service. Nhưng kube-proxy, ingress, load balancer cần vài giây mới nhận được danh sách mới. Nếu app tắt ngay, các request vẫn đang được gửi tới sẽ lỗi: <span class="kw-r">502 hàng loạt mỗi lần deploy</span>. Sửa: <code>preStop</code> chờ khoảng 5 giây trước khi tắt (từ K8s 1.30 có thể dùng <code>preStop: sleep: seconds: 5</code> mà không cần <code>sh</code> trong image).</li>
+              <li><strong>Liveness probe kiểm tra dependency.</strong> Nếu <code>/health/live</code> ping database, DB chậm 30 giây sẽ làm <em>mọi</em> pod fail liveness và bị restart cùng lúc. Toàn hệ thống sập vì một DB chậm, và lúc khởi động lại còn dồn thêm kết nối vào DB. Liveness chỉ nên kiểm tra tiến trình còn phản hồi. Readiness cũng nên thận trọng với dependency dùng chung, vì nếu mọi pod cùng "chưa sẵn sàng" thì Service không còn pod nào để gửi request.</li>
+              <li><strong>CPU limit quá thấp.</strong> Vượt CPU limit không làm pod bị kill mà bị <em>throttle</em>: kernel cho tiến trình dừng chờ tới chu kỳ sau (mặc định mỗi chu kỳ 100 ms). Kết quả là độ trễ tăng vọt đột ngột dù CPU trung bình trông thấp. Với app nhạy độ trễ, nhiều team chỉ đặt CPU <code>request</code> và bỏ CPU limit (hoặc đặt limit rộng tay). Ngược lại, <strong>memory limit nên luôn đặt</strong>, vì thiếu RAM không thể "chờ" được: vượt limit là bị kill (OOMKilled).</li>
+            </ol>
           </div>
         </div>
 
-        <h3>Autoscaling — metric nào mới đúng</h3>
+        <h3>Autoscaling: chọn metric nào</h3>
+        <p><span class="kw">HPA</span> (Horizontal Pod Autoscaler) tự tăng giảm số pod dựa trên một metric. Chọn metric sai thì scale sai lúc:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Cách scale</th><th>Metric</th><th>Vấn đề</th></tr></thead>
+            <thead><tr><th>Cách scale</th><th>Metric</th><th>Nhận xét</th></tr></thead>
             <tbody>
-              <tr><td>HPA theo CPU</td><td><code>cpu utilization 70%</code></td><td>CPU không tương quan với tải thật với app I/O-bound. App chờ DB ở 15% CPU sẽ không scale dù latency tăng.</td></tr>
-              <tr><td><span class="kw-g">HPA theo RPS</span></td><td>requests per second per pod</td><td>Tốt nhất cho API — tương quan trực tiếp. Cần Prometheus adapter.</td></tr>
-              <tr><td><span class="kw-g">KEDA theo queue</span></td><td>queue depth / lag</td><td>Đúng cho worker. Scale theo Kafka lag là chuẩn mực.</td></tr>
-              <tr><td>Scale theo lịch</td><td>Cron</td><td>Hiệu quả cho traffic biết trước (giờ làm việc). Kết hợp với HPA, không thay thế.</td></tr>
+              <tr><td>HPA theo CPU</td><td>CPU trung bình 70%</td><td>Mặc định, dễ dùng. Nhưng với app chủ yếu chờ I/O (chờ DB, gọi API khác), CPU có thể chỉ 15% trong khi độ trễ đã tăng gấp đôi, nên không scale.</td></tr>
+              <tr><td><span class="kw-g">HPA theo RPS</span></td><td>Request mỗi giây trên mỗi pod</td><td>Tốt cho API vì bám sát tải thật. Cần đưa metric từ Prometheus vào K8s (Prometheus adapter hoặc KEDA).</td></tr>
+              <tr><td><span class="kw-g">KEDA theo hàng đợi</span></td><td>Số message đang chờ, consumer lag</td><td>Đúng cho worker: hàng đợi dài thì thêm worker. Scale theo Kafka lag là cách phổ biến.</td></tr>
+              <tr><td>Scale theo lịch</td><td>Cron</td><td>Hiệu quả khi biết trước giờ cao điểm. Dùng kèm HPA, không thay thế HPA.</td></tr>
             </tbody>
           </table>
         </div>
@@ -72,7 +143,22 @@ sectionId: "containers"
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Scale-out không cứu được app bị nghẽn ở DB</div>
-            <p>Nếu bottleneck là DB connection pool (ví dụ max 100 connection, mỗi pod giữ 10), thì scale từ 5 lên 20 pod sẽ làm 200 connection cùng tranh 100 slot → <strong>tệ hơn trước</strong>: nhiều pod hơn, mỗi pod chờ lâu hơn, timeout nhiều hơn. Đây là lý do phải biết bottleneck thật trước khi bật autoscaling. Kiểm tra: tăng pod gấp đôi, nếu throughput không tăng mà latency tăng → nghẽn ở tài nguyên chia sẻ (DB, Redis, downstream API). Giải pháp đúng là connection pooler (PgBouncer), cache, hoặc đọc từ replica — không phải thêm pod.</p>
+            <div class="callout-title">Thêm pod không cứu được app nghẽn ở database</div>
+            <p>Giả sử DB cho tối đa 100 kết nối và mỗi pod mở pool 10 kết nối. 5 pod dùng 50 kết nối, ổn. Autoscaler thấy chậm và tăng lên 20 pod: giờ cần 200 kết nối, DB từ chối bớt, các pod chờ nhau, timeout nhiều hơn, tức là <strong>tệ hơn trước</strong>. Phép thử nhanh: gấp đôi số pod; nếu throughput không tăng mà độ trễ tăng, điểm nghẽn nằm ở tài nguyên dùng chung (DB, Redis, API phía sau). Cách sửa đúng là connection pooler (PgBouncer), cache, đọc từ replica, chứ không phải thêm pod. Và nên đặt <code>maxReplicas</code> cho HPA theo sức chịu của tài nguyên dùng chung đó.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Kubernetes là khai báo: bạn ghi trạng thái mong muốn, controller liên tục kéo thực tế về đó.</li>
+              <li>Container dùng chung kernel nên nhẹ và nhanh, nhưng cô lập yếu hơn VM.</li>
+              <li>Dockerfile: dependency trước, source sau; multi-stage; không chạy bằng root; CMD dạng mảng.</li>
+              <li>Deployment cho app stateless, StatefulSet cho app cần danh tính và ổ đĩa ổn định, Service cho tên DNS cố định.</li>
+              <li>Có preStop sleep; liveness không kiểm tra dependency; luôn đặt memory limit, cân nhắc kỹ CPU limit.</li>
+              <li>Chọn metric autoscale bám sát tải thật, và biết điểm nghẽn trước khi bật autoscale.</li>
+            </ul>
           </div>
         </div>

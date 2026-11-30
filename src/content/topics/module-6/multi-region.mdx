@@ -1,36 +1,38 @@
 ---
 title: "Multi-region — active-passive, active-active và cell"
-description: "Multi-region là quyết định đắt nhất trong toàn bộ thiết kế hệ thống. Trước khi bàn, hãy trả lời: bạn cần nó vì latency, vì compliance, hay vì chịu được mất region?"
+description: "Multi-region là một trong những quyết định đắt nhất của thiết kế hệ thống. Trước khi bàn, hãy trả lời: bạn cần nó vì độ trễ, vì quy định pháp lý, hay để sống sót khi mất cả một region? Ba lý do dẫn tới ba thiết kế và ba mức chi phí khác nhau."
 module: 6
 order: 5
 num: "6.5"
 sectionId: "multi-region"
 ---
-<p>Multi-region là quyết định đắt nhất trong toàn bộ thiết kế hệ thống. Trước khi bàn, hãy trả lời: <span class="kw">bạn cần nó vì latency, vì compliance, hay vì chịu được mất region?</span> Ba lý do này dẫn đến ba thiết kế khác nhau và ba mức chi phí khác nhau.</p>
-
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Mô hình</th><th>RPO</th><th>RTO</th><th>Chi phí</th><th>Khi nào dùng</th></tr></thead>
-            <tbody>
-              <tr><td><strong>Backup & restore</strong></td><td>24h</td><td>4–24h</td><td>$</td><td>Hầu hết hệ thống — <span class="kw-g">bắt đầu ở đây</span></td></tr>
-              <tr><td><strong>Pilot light</strong></td><td>~1 phút</td><td>30–60 phút</td><td>$$</td><td>DB replica chạy nhưng app tắt; bật khi cần</td></tr>
-              <tr><td><strong>Warm standby</strong></td><td>giây</td><td>1–5 phút</td><td>$$$</td><td>App chạy ở scale nhỏ, sẵn sàng scale lên</td></tr>
-              <tr><td><strong>Active-passive (hot)</strong></td><td>0–giây</td><td>&lt; 1 phút</td><td>$$$$</td><td>Cần failover nhanh, chấp nhận region phụ idle</td></tr>
-              <tr><td><strong>Active-active</strong></td><td>0 (nếu đồng bộ) hoặc vài giây</td><td>0</td><td>$$$$$</td><td>Latency toàn cầu hoặc cần chịu mất region tức thời</td></tr>
-            </tbody>
-          </table>
-        </div>
+<p>Nhà cung cấp cloud chia hạ tầng thành các <span class="kw">region</span> (vùng địa lý, ví dụ Singapore, Frankfurt) cách nhau hàng nghìn km. Mỗi region gồm vài <span class="kw">availability zone</span> (AZ): các trung tâm dữ liệu riêng biệt về điện và mạng, cách nhau vài chục km, nối với nhau bằng đường truyền độ trễ khoảng 1–2 ms. Giữa hai region, độ trễ thường từ vài chục tới hơn 200 ms.</p>
+        <p>Phần lớn hệ thống chỉ cần <strong>multi-AZ</strong>: chạy app và database trải trên 2–3 AZ trong cùng một region. Cách này đã chịu được mất một trung tâm dữ liệu, mà độ trễ giữa các AZ đủ thấp để sao chép đồng bộ. Multi-region là bước tiếp theo, đắt hơn nhiều. Trước khi bàn, hãy trả lời: <span class="kw">bạn cần nó vì độ trễ cho người dùng ở xa, vì quy định lưu dữ liệu trong nước, hay vì phải sống sót khi mất cả một region?</span> Ba lý do này dẫn tới ba thiết kế và ba mức chi phí khác nhau.</p>
 
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
-            <div class="callout-title">RPO và RTO — hai chữ phải phân biệt</div>
-            <p><strong>RPO</strong> (Recovery Point Objective): mất tối đa bao nhiêu <em>dữ liệu</em> (tính bằng thời gian). RPO = 1 phút nghĩa là có thể mất 1 phút giao dịch cuối. <strong>RTO</strong> (Recovery Time Objective): mất tối đa bao nhiêu <em>thời gian</em> để phục hồi. RTO = 30 phút nghĩa là hệ thống có thể chết 30 phút. Với thanh toán: RPO phải = 0 (không mất giao dịch), RTO có thể 15 phút. Với feed: RPO = 5 phút chấp nhận được, RTO = 1 phút. Hai con số này quyết định kiến trúc, không phải ngược lại.</p>
+            <div class="callout-title">RPO và RTO: hai chữ phải phân biệt</div>
+            <p><strong>RPO</strong> (Recovery Point Objective): được phép mất tối đa bao nhiêu <em>dữ liệu</em>, tính bằng thời gian. RPO = 1 phút nghĩa là có thể mất các giao dịch trong 1 phút cuối trước sự cố. <strong>RTO</strong> (Recovery Time Objective): được phép mất tối đa bao lâu để hệ thống chạy lại. RTO = 30 phút nghĩa là hệ thống có thể ngừng 30 phút.</p>
+            <p>Ví dụ: với thanh toán, RPO phải gần như bằng 0 (không được mất giao dịch), còn RTO 15 phút có thể chấp nhận. Với news feed, mất 5 phút bài đăng mới cũng không sao (RPO 5 phút), nhưng feed phải lên lại trong 1 phút (RTO 1 phút). Hai con số này quyết định kiến trúc, không phải ngược lại.</p>
           </div>
         </div>
 
-        <h3>Active-active — cái bẫy của "chỉ cần thêm region"</h3>
-        <p>Active-active nghe đơn giản: deploy ở 2 region, dùng GeoDNS chia traffic. Nhưng khi cả hai region đều nhận ghi cho cùng dữ liệu, bạn có bài toán <span class="kw-r">xung đột ghi xuyên region</span> — và latency giữa region (50–200ms) khiến mọi giải pháp đồng bộ đều đắt.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mô hình</th><th>RPO</th><th>RTO</th><th>Chi phí</th><th>Mô tả</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Backup &amp; restore</strong></td><td>Giờ (tới lần backup cuối)</td><td>Vài giờ tới 1 ngày</td><td>$</td><td>Chỉ lưu bản backup ở region khác; sự cố thì dựng lại từ đầu. <span class="kw-g">Bắt đầu ở đây</span></td></tr>
+              <tr><td><strong>Pilot light</strong></td><td>Giây tới phút</td><td>Hàng chục phút</td><td>$$</td><td>DB replica luôn chạy ở region phụ, app tắt; sự cố thì bật app lên</td></tr>
+              <tr><td><strong>Warm standby</strong></td><td>Giây</td><td>Vài phút</td><td>$$$</td><td>Cả app lẫn DB chạy ở quy mô nhỏ, sự cố thì scale lên</td></tr>
+              <tr><td><strong>Active-passive (hot)</strong></td><td>Gần 0 tới vài giây</td><td>Dưới vài phút</td><td>$$$$</td><td>Region phụ chạy đủ quy mô nhưng không nhận traffic</td></tr>
+              <tr><td><strong>Active-active</strong></td><td>0 (nếu ghi đồng bộ) hoặc vài giây</td><td>Gần 0 (chỉ cần dời traffic)</td><td>$$$$$</td><td>Mọi region cùng phục vụ; cần khi phục vụ người dùng toàn cầu hoặc không được phép gián đoạn</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Active-active: cái bẫy của "chỉ cần thêm region"</h3>
+        <p>Active-active nghe có vẻ đơn giản: deploy ở 2 region, dùng DNS chia traffic. Nhưng nếu cả hai region đều nhận ghi cho <em>cùng một dữ liệu</em>, bạn gặp bài toán <span class="kw-r">xung đột ghi xuyên region</span>, và độ trễ giữa region (vài chục tới vài trăm ms) khiến mọi cách giữ đồng bộ đều đắt. Cách thực dụng là chia dữ liệu sao cho mỗi phần chỉ được ghi ở một region, như phần 2 của hình dưới.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 420" role="img" aria-label="Ba cách bố trí multi-region: active-passive, active-active theo user partition, và cell-based architecture">
@@ -40,48 +42,49 @@ sectionId: "multi-region"
               </marker>
             </defs>
             <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">1. ACTIVE–PASSIVE (hot standby)</text>
-            <rect x="16" y="34" width="168" height="66" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="100" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Region A — ACTIVE</text>
-            <text x="100" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">100% traffic</text>
-            <text x="100" y="90" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">leader cho writes</text>
+            <rect x="16" y="34" width="150" height="66" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="91" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Region A: ACTIVE</text>
+            <text x="91" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">100% traffic</text>
+            <text x="91" y="90" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">DB primary nhận ghi</text>
 
-            <rect x="200" y="34" width="168" height="66" rx="8" fill="#f8fafc" stroke="#8b95a3" stroke-width="2" stroke-dasharray="5 3"/>
-            <text x="284" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#8b95a3">Region B — STANDBY</text>
-            <text x="284" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">0% traffic</text>
-            <text x="284" y="90" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">replica, chỉ đọc</text>
+            <rect x="216" y="34" width="150" height="66" rx="8" fill="#f8fafc" stroke="#8b95a3" stroke-width="2" stroke-dasharray="5 3"/>
+            <text x="291" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#8b95a3">Region B: STANDBY</text>
+            <text x="291" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">0% traffic</text>
+            <text x="291" y="90" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">DB replica, chỉ đọc</text>
 
-            <path d="M184,58 L198,58" stroke="#10b981" stroke-width="2" marker-end="url(#m6d)"/>
-            <text x="190" y="122" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">async repl</text>
+            <path d="M166,67 L214,67" stroke="#10b981" stroke-width="2" marker-end="url(#m6d)"/>
+            <text x="190" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7.5" fill="#10b981">sao chép</text>
+            <text x="190" y="82" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7.5" fill="#10b981">async</text>
 
             <rect x="392" y="34" width="352" height="66" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="410" y="56" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Failover: GeoDNS đổi A record + promote replica</text>
-            <text x="410" y="74" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Thời gian: 1–5 phút (DNS TTL + promote + warm up)</text>
-            <text x="410" y="90" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Rủi ro: mất ghi cuối (async), DNS còn cache ở ISP</text>
+            <text x="410" y="56" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Failover: nâng replica B thành primary, đổi DNS sang B</text>
+            <text x="410" y="74" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Thời gian: vài phút (phát hiện + promote + DNS TTL)</text>
+            <text x="410" y="90" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Rủi ro: mất vài giây ghi cuối (async), DNS cũ còn cache</text>
 
             <line x1="16" y1="150" x2="744" y2="150" stroke="#e7ebf1" stroke-width="2" stroke-dasharray="5 4"/>
 
-            <text x="16" y="176" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">2. ACTIVE–ACTIVE theo partition user (thực dụng nhất)</text>
+            <text x="16" y="176" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">2. ACTIVE–ACTIVE chia theo user (mỗi user có một region "nhà")</text>
             <rect x="16" y="188" width="168" height="80" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="100" y="210" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Region A</text>
-            <text x="100" y="228" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">users hash &lt; 50%</text>
-            <text x="100" y="244" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">owns writes cho nửa này</text>
-            <text x="100" y="260" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">+ đọc cho 100%</text>
+            <text x="100" y="228" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">user home = A</text>
+            <text x="100" y="244" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">nhận ghi cho user của mình</text>
+            <text x="100" y="260" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">+ bản sao chỉ đọc của B</text>
 
             <rect x="200" y="188" width="168" height="80" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="284" y="210" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Region B</text>
-            <text x="284" y="228" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">users hash ≥ 50%</text>
-            <text x="284" y="244" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">owns writes cho nửa kia</text>
-            <text x="284" y="260" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">+ đọc cho 100%</text>
+            <text x="284" y="228" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">user home = B</text>
+            <text x="284" y="244" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">nhận ghi cho user của mình</text>
+            <text x="284" y="260" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">+ bản sao chỉ đọc của A</text>
 
             <rect x="392" y="188" width="352" height="80" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="410" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Không có xung đột vì mỗi user chỉ ghi ở 1 region</text>
-            <text x="410" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Routing: GeoDNS/anycast đưa user về region "nhà" của họ.</text>
-            <text x="410" y="244" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Nếu region nhà chết → override routing, nhận write ở region kia</text>
-            <text x="410" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">(chấp nhận latency cao hơn, không nhất quán lâu dài).</text>
+            <text x="410" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Không xung đột ghi: dữ liệu của mỗi user chỉ ghi ở 1 region</text>
+            <text x="410" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Router ở biên đọc home region từ token, chuyển request về đó.</text>
+            <text x="410" y="244" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Region nhà chết: chuyển user sang region kia, bản sao ở đó</text>
+            <text x="410" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">thành bản chính (có thể mất vài giây ghi chưa kịp sao chép).</text>
 
             <line x1="16" y1="290" x2="744" y2="290" stroke="#e7ebf1" stroke-width="2" stroke-dasharray="5 4"/>
 
-            <text x="16" y="316" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">3. CELL-BASED — giới hạn blast radius</text>
+            <text x="16" y="316" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">3. CELL-BASED: giới hạn phạm vi ảnh hưởng (blast radius)</text>
             <rect x="16" y="328" width="110" height="60" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="71" y="352" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">cell 1</text>
             <text x="71" y="366" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7" fill="#505a68">user 1–10M</text>
@@ -93,36 +96,51 @@ sectionId: "multi-region"
             <text x="319" y="366" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7" fill="#505a68">user 20–30M</text>
             <rect x="388" y="328" width="110" height="60" rx="7" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
             <text x="443" y="352" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#ef4444">cell 4 ✗</text>
-            <text x="443" y="366" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7" fill="#ef4444">hỏng → 10M user</text>
+            <text x="443" y="366" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7" fill="#ef4444">chỉ 10M user bị ảnh hưởng</text>
 
             <rect x="516" y="328" width="228" height="60" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="534" y="350" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Mỗi cell là một stack đầy đủ</text>
-            <text x="534" y="366" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">app + DB + cache, độc lập hoàn toàn.</text>
-            <text x="534" y="380" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">Blast radius = 1 cell thay vì toàn hệ thống.</text>
+            <text x="534" y="366" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">app + DB + cache riêng; một router mỏng</text>
+            <text x="534" y="380" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">phía trước chỉ quyết định user thuộc cell nào.</text>
           </svg>
-          <div class="diagram-cap">Hình 6.4 — Active-active theo partition user an toàn hơn nhiều so với active-active ghi chung</div>
+          <div class="diagram-cap">Hình 6.5 — Ba cách bố trí: active-passive, active-active chia theo user, và cell</div>
         </div>
 
         <h3>Vì sao active-active ghi chung cực khó</h3>
         <ul class="list-bullet">
-          <li><strong>Latency đồng bộ:</strong> để hai region cùng nhất quán, mỗi write phải chờ region kia ack → +100–200ms cho <em>mọi</em> write. Nếu bạn cần cross-region consensus (Spanner), mỗi commit mất 100ms+.</li>
-          <li><strong>Xung đột:</strong> hai user ở hai region sửa cùng một document → phải LWW (mất dữ liệu) hoặc CRDT (chỉ áp dụng được cho một số kiểu dữ liệu).</li>
-          <li><strong>Deadlock phân tán:</strong> transaction chạm hai region có thể deadlock, phát hiện chậm và đắt.</li>
-          <li><strong>Clock skew:</strong> hai region lệch đồng hồ → LWW sai. Cần TrueTime (Spanner) hoặc HLC + uncertainty window.</li>
+          <li><strong>Độ trễ đồng bộ:</strong> muốn hai region luôn khớp nhau, mỗi lần ghi phải chờ region kia xác nhận, cộng thêm 100–200 ms cho <em>mọi</em> lần ghi. Database đồng thuận xuyên region như Spanner cũng phải trả cái giá này: mỗi commit mất cỡ 100 ms trở lên khi các bản sao nằm ở các châu lục khác nhau.</li>
+          <li><strong>Xung đột:</strong> hai người ở hai region sửa cùng một tài liệu cùng lúc. Phải chọn last-write-wins (một bên mất dữ liệu) hoặc CRDT (chỉ dùng được cho một số kiểu dữ liệu như bộ đếm, tập hợp; bài 5.3).</li>
+          <li><strong>Đồng hồ lệch:</strong> last-write-wins dựa vào thời gian; đồng hồ hai region lệch nhau thì "bản ghi sau" có thể bị coi là bản trước (bài 0.8, 4.1). Cần TrueTime (Spanner) hoặc Hybrid Logical Clock kèm khoảng bất định.</li>
+          <li><strong>Transaction chạm nhiều region:</strong> khoá và chờ nhau qua đường truyền dài, dễ nghẽn hoặc deadlock, phát hiện chậm.</li>
         </ul>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Câu trả lời thực dụng cho 90% trường hợp</div>
-            <p>"Tôi dùng <strong>active-passive với warm standby</strong> ở region phụ: app chạy 10% scale, DB là read replica. Failover mất 2–5 phút, RPO ~1 giây với semi-sync. Điều này đủ cho hầu hết SLA. Nếu cần latency toàn cầu, tôi đặt <strong>read replica + CDN ở các region khác</strong> — đọc gần user, ghi vẫn về một region. Chỉ khi yêu cầu là 'chịu được mất region trong 0 giây' hoặc 'ghi phải &lt; 50ms toàn cầu' tôi mới cân nhắc active-active, và khi đó tôi dùng <strong>partition theo user</strong> để tránh xung đột — mỗi user chỉ ghi ở một region." Đây là câu trả lời của người đã làm thật.</p>
+            <div class="callout-title">Câu trả lời thực dụng cho đa số trường hợp</div>
+            <p>"Trước hết tôi chạy <strong>multi-AZ</strong> trong một region. Để chống mất cả region, tôi dùng <strong>warm standby</strong> ở region phụ: app chạy khoảng 10% quy mô, DB là replica sao chép bất đồng bộ. Failover mất vài phút, RPO vài giây; nếu nghiệp vụ cần RPO bằng 0 thì phải sao chép đồng bộ và chấp nhận mỗi lần ghi chậm thêm. Nếu cần độ trễ thấp cho người dùng toàn cầu, tôi đặt <strong>read replica và CDN ở các region khác</strong>: đọc ở gần người dùng, ghi vẫn về một region. Chỉ khi yêu cầu là 'không được gián đoạn khi mất region' hoặc 'ghi phải nhanh ở mọi châu lục', tôi mới cân nhắc active-active, và khi đó tôi <strong>chia theo user</strong> để mỗi user chỉ ghi ở một region."</p>
           </div>
         </div>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Failover chưa được diễn tập là failover không tồn tại</div>
-            <p>Đây là bài học đau nhất của multi-region. Kiến trúc có thể đúng trên giấy nhưng failover thất bại vì: DNS TTL 3600s khiến traffic vẫn về region chết 1 giờ; capacity region phụ không đủ (chạy 10% scale, không kịp scale trong 5 phút); secret/config region phụ lỗi thời; hoặc đơn giản là không ai biết quy trình. Quy tắc: <strong>diễn tập failover mỗi quý</strong>, chạy <strong>game day</strong> với traffic thật (hoặc một phần), đo RTO thật. Và luôn có <strong>"failback plan"</strong> — quay lại region chính cũng là một sự cố cần kế hoạch. Nhiều công ty failover thành công nhưng sập khi failback vì region chính đã có dữ liệu phân kỳ.</p>
+            <div class="callout-title">Failover chưa diễn tập là failover không tồn tại</div>
+            <p>Kiến trúc đúng trên giấy vẫn có thể failover thất bại vì: DNS TTL 3600 giây khiến traffic vẫn đổ về region chết suốt 1 giờ (nên hạ TTL xuống khoảng 60 giây cho các bản ghi cần failover); region phụ chạy 10% quy mô không kịp scale lên trong 5 phút; secret hoặc cấu hình ở region phụ đã cũ; hoặc đơn giản là không ai nhớ quy trình. Quy tắc: <strong>diễn tập failover định kỳ</strong> (ví dụ mỗi quý), tổ chức <strong>game day</strong> với traffic thật hoặc một phần traffic thật, đo RTO thực tế.</p>
+            <p>Và luôn có <strong>kế hoạch failback</strong> (quay về region chính). Trong lúc chạy ở region phụ, dữ liệu mới chỉ nằm ở đó; quay về mà không đồng bộ ngược cẩn thận thì sẽ mất dữ liệu hoặc có hai bản dữ liệu lệch nhau. Nhiều công ty failover thành công nhưng lại gặp sự cố khi failback.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Multi-AZ trước, multi-region sau. Hỏi rõ lý do: độ trễ, pháp lý, hay sống sót khi mất region.</li>
+              <li>RPO là lượng dữ liệu được phép mất, RTO là thời gian được phép ngừng; hai con số này chọn ra kiến trúc.</li>
+              <li>Từ rẻ tới đắt: backup &amp; restore → pilot light → warm standby → hot standby → active-active.</li>
+              <li>Active-active an toàn khi chia theo user (mỗi dữ liệu chỉ ghi ở một region); ghi chung xuyên region rất đắt và khó.</li>
+              <li>Cell giới hạn sự cố trong một phần người dùng. Failover và failback phải được diễn tập thật.</li>
+            </ul>
           </div>
         </div>

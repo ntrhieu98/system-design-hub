@@ -1,26 +1,34 @@
 ---
 title: "Monolith, microservices và cái bẫy distributed monolith"
-description: "Không có câu trả lời đúng phổ quát. Có câu trả lời đúng cho bối cảnh của bạn — và người phỏng vấn giỏi sẽ kiểm tra bạn có biết bối cảnh nào phù hợp với cái gì."
+description: "Không có kiến trúc đúng cho mọi trường hợp, chỉ có kiến trúc hợp với quy mô team và sản phẩm của bạn. Bài này so sánh thật thà monolith với microservices, chỉ ra cái bẫy distributed monolith và cách tìm ranh giới service."
 module: 6
 order: 1
 num: "6.1"
 sectionId: "monolith"
 ---
-<p>Không có câu trả lời đúng phổ quát. Có câu trả lời đúng <span class="kw">cho bối cảnh của bạn</span> — và người phỏng vấn giỏi sẽ kiểm tra bạn có biết bối cảnh nào phù hợp với cái gì.</p>
+<p>Đây là câu hỏi kiến trúc gây tranh cãi nhiều nhất: nên viết hệ thống thành <span class="kw">một khối</span> hay chia thành <span class="kw">nhiều service nhỏ</span>? Không có câu trả lời đúng cho mọi trường hợp. Có câu trả lời đúng <span class="kw">cho bối cảnh của bạn</span>, và người phỏng vấn giỏi sẽ kiểm tra xem bạn có biết bối cảnh nào hợp với lựa chọn nào không.</p>
+
+        <h3>Ba mô hình, giải thích cho người mới</h3>
+        <ul class="list-bullet">
+          <li><strong>Monolith</strong> (khối nguyên): toàn bộ code nằm trong một ứng dụng, build ra một file chạy, deploy một lần, thường dùng một database. Các phần gọi nhau bằng lời gọi hàm bình thường trong cùng một tiến trình.</li>
+          <li><strong>Modular monolith</strong> (monolith chia module): vẫn là một ứng dụng, deploy một lần, nhưng code chia thành các module có ranh giới rõ ràng. Module <code>order</code> chỉ gọi module <code>payment</code> qua một interface công khai, không đọc thẳng bảng dữ liệu của <code>payment</code>.</li>
+          <li><strong>Microservices</strong>: mỗi phần là một ứng dụng riêng, chạy trên máy (hoặc container) riêng, có database riêng, deploy riêng. Các service nói chuyện với nhau <em>qua mạng</em>: gọi HTTP/gRPC hoặc gửi message qua hàng đợi.</li>
+        </ul>
+        <p>Khác biệt cốt lõi nằm ở chữ "qua mạng". Một lời gọi hàm trong cùng tiến trình mất vài nanô giây và gần như không bao giờ thất bại. Một lời gọi qua mạng mất từ vài trăm micro giây đến vài mili giây, và có thể bị timeout, mất gói, hoặc gặp service bên kia đang chết (xem bài 4.1 về các ngộ nhận của hệ phân tán). Microservices đổi sự đơn giản đó lấy khả năng deploy và scale độc lập.</p>
 
         <h3>Bảng so sánh thật, không lý tưởng hoá</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Tiêu chí</th><th>Modular monolith</th><th>Microservices</th></tr></thead>
             <tbody>
-              <tr><td>Thời gian ra feature đầu tiên</td><td><span class="kw-g">Nhanh</span> — 1 repo, 1 deploy, không cần hạ tầng mạng</td><td>Chậm — cần CI/CD, service discovery, observability trước khi có feature</td></tr>
-              <tr><td>Giao dịch nhất quán</td><td><span class="kw-g">ACID miễn phí</span> — cùng một DB</td><td>Saga/2PC, eventual consistency, phức tạp hơn nhiều</td></tr>
-              <tr><td>Scale</td><td>Scale cả khối (dù chỉ 1 module nóng)</td><td><span class="kw-g">Scale riêng</span> phần nóng</td></tr>
-              <tr><td>Ranh giới team</td><td>Dễ xung đột khi team &gt; 30 người</td><td><span class="kw-g">Team tự chủ</span>, deploy độc lập</td></tr>
-              <tr><td>Debug một request</td><td>1 stack trace, 1 log file</td><td>Cần distributed tracing, correlation ID — nếu không có thì gần như mù</td></tr>
-              <tr><td>Blast radius của một bug</td><td><span class="kw-r">Toàn hệ thống</span></td><td>Thường chỉ 1 service (nếu không có coupling)</td></tr>
-              <tr><td>Chi phí hạ tầng</td><td>Thấp</td><td>Cao hơn 2–4× (nhiều pod, mesh, observability, egress nội bộ)</td></tr>
-              <tr><td>Chi phí tổ chức</td><td>Thấp</td><td><span class="kw-r">Cao</span> — cần platform team, on-call, runbook cho từng service</td></tr>
+              <tr><td>Thời gian ra feature đầu tiên</td><td><span class="kw-g">Nhanh</span>: 1 repo, 1 lần deploy, không cần hạ tầng mạng phức tạp</td><td>Chậm: phải có CI/CD, service discovery, observability cho nhiều service trước khi làm feature</td></tr>
+              <tr><td>Giao dịch nhất quán</td><td><span class="kw-g">ACID có sẵn</span>: cùng một database, một transaction</td><td>Phải dùng Saga, outbox, chấp nhận eventual consistency (bài 4.4), phức tạp hơn nhiều</td></tr>
+              <tr><td>Scale</td><td>Scale cả khối, kể cả khi chỉ một module chịu tải nặng</td><td><span class="kw-g">Scale riêng</span> phần chịu tải nặng</td></tr>
+              <tr><td>Làm việc nhóm</td><td>Dễ giẫm chân nhau khi nhiều team cùng sửa một codebase, một hàng đợi deploy</td><td><span class="kw-g">Team tự chủ</span>, deploy độc lập</td></tr>
+              <tr><td>Debug một request</td><td>1 stack trace, log ở một chỗ</td><td>Cần distributed tracing và correlation ID (bài 4.8); thiếu chúng thì gần như mò kim đáy bể</td></tr>
+              <tr><td>Phạm vi ảnh hưởng của một bug</td><td><span class="kw-r">Có thể kéo cả ứng dụng</span> (ví dụ một module rò bộ nhớ làm sập cả tiến trình)</td><td>Thường chỉ một service, <em>nếu</em> các service không phụ thuộc đồng bộ vào nhau</td></tr>
+              <tr><td>Chi phí hạ tầng</td><td>Thấp</td><td>Cao hơn đáng kể: nhiều tiến trình chạy song song, mỗi cái có phần dư riêng, cộng thêm mesh, gateway, hệ thống log và trace</td></tr>
+              <tr><td>Chi phí tổ chức</td><td>Thấp</td><td><span class="kw-r">Cao</span>: cần platform team, on-call và runbook cho từng service</td></tr>
             </tbody>
           </table>
         </div>
@@ -28,20 +36,20 @@ sectionId: "monolith"
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Ngưỡng thực dụng</div>
-            <p>Team &lt; 10 người, sản phẩm chưa fit: <strong>monolith</strong>, đừng bàn. 10–30 người: <strong>modular monolith</strong> với boundary rõ (mỗi module có schema riêng, không JOIN chéo). 30–100 người: tách 3–8 service theo bounded context thật sự khác biệt (ví dụ search, payment, notification). Trên 100 người: microservices gần như bắt buộc vì lý do tổ chức, không phải kỹ thuật. Câu nói ghi điểm: "Microservices là giải pháp cho vấn đề <em>tổ chức</em>, không phải vấn đề <em>kỹ thuật</em>. Nếu team chưa có vấn đề tổ chức, microservices chỉ thêm vấn đề kỹ thuật."</p>
+            <div class="callout-title">Ngưỡng thực dụng (kinh nghiệm, không phải luật)</div>
+            <p>Team dưới khoảng 10 người, sản phẩm còn đang tìm hướng: dùng <strong>monolith</strong>, đừng bàn thêm. Vài chục người: <strong>modular monolith</strong> với ranh giới rõ (mỗi module sở hữu bảng dữ liệu riêng, không JOIN sang bảng của module khác). Khi có nhiều team và một vài phần thật sự khác biệt về tải hoặc nhịp deploy (search, payment, notification): tách dần những phần đó ra thành service. Ngay cả công ty rất lớn cũng có thể giữ modular monolith: Shopify chạy phần lõi là một monolith Ruby on Rails lớn, chia module chặt chẽ, với hàng nghìn kỹ sư.</p>
+            <p>Câu nói ghi điểm: "Microservices chủ yếu giải quyết vấn đề <em>tổ chức</em> (nhiều team cần làm việc độc lập), không phải vấn đề <em>kỹ thuật</em>. Nếu chưa có vấn đề tổ chức đó, microservices chỉ thêm vấn đề kỹ thuật."</p>
           </div>
         </div>
 
-        <h3>Distributed monolith — anti-pattern tốn kém nhất</h3>
-        <p>Bạn tách 12 service, nhưng: chúng gọi nhau đồng bộ theo chuỗi, deploy cùng lúc, dùng chung một DB, và một thay đổi schema phải sửa 5 service. Kết quả: bạn có <strong>tất cả nhược điểm</strong> của cả hai mô hình.</p>
+        <p>Ý trên liên quan tới <span class="kw">định luật Conway</span>: hệ thống mà một tổ chức thiết kế ra có xu hướng mang hình dạng của cấu trúc giao tiếp trong tổ chức đó. Ba team thường sinh ra ba service. Vì vậy ranh giới service tốt thường trùng với ranh giới team.</p>
+
+        <h3>Distributed monolith: anti-pattern tốn kém nhất</h3>
+        <p>Bạn tách hệ thống thành 12 service, nhưng chúng gọi nhau đồng bộ theo chuỗi, phải deploy cùng lúc, dùng chung một database, và đổi một cột trong bảng phải sửa 5 service. Kết quả là bạn có <strong>nhược điểm của cả hai mô hình</strong>: phức tạp của hệ phân tán, nhưng không được deploy hay scale độc lập. Người ta gọi đó là <span class="kw-r">distributed monolith</span> (monolith phân tán).</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 400" role="img" aria-label="So sánh distributed monolith với gọi đồng bộ chuỗi và dùng chung database so với microservices đúng với giao tiếp bất đồng bộ">
+          <svg viewBox="0 0 760 440" role="img" aria-label="So sánh distributed monolith gọi đồng bộ nối tiếp và dùng chung database với microservices đúng nghĩa: order publish event lên Kafka, payment, inventory, notify tự consume, mỗi service có database riêng">
             <defs>
-              <marker id="m6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
-              </marker>
               <marker id="m6ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#ef4444"/>
               </marker>
@@ -65,74 +73,116 @@ sectionId: "monolith"
             <path d="M332,59 L350,59" stroke="#ef4444" stroke-width="2" marker-end="url(#m6ar)"/>
 
             <rect x="16" y="100" width="428" height="40" rx="7" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="32" y="125" font-family="JetBrains Mono, monospace" font-size="9" fill="#ef4444">một DB chung — mọi service đọc/ghi cùng schema</text>
-            <path d="M62,82 L62,98" stroke="#ef4444" stroke-width="2"/>
-            <path d="M174,82 L174,98" stroke="#ef4444" stroke-width="2"/>
-            <path d="M286,82 L286,98" stroke="#ef4444" stroke-width="2"/>
-            <path d="M398,82 L398,98" stroke="#ef4444" stroke-width="2"/>
+            <text x="230" y="125" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#ef4444">một DB chung: mọi service đọc/ghi cùng các bảng</text>
+            <path d="M62,82 L62,100" stroke="#ef4444" stroke-width="2"/>
+            <path d="M174,82 L174,100" stroke="#ef4444" stroke-width="2"/>
+            <path d="M286,82 L286,100" stroke="#ef4444" stroke-width="2"/>
+            <path d="M398,82 L398,100" stroke="#ef4444" stroke-width="2"/>
 
-            <text x="16" y="168" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">1 request = A→B→C→D đồng bộ = 4× latency + 4× khả năng lỗi</text>
-            <text x="16" y="184" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Đổi schema = deploy 4 service cùng lúc. Không thể rollback riêng lẻ.</text>
+            <rect x="470" y="36" width="274" height="104" rx="8" fill="#fff7ed" stroke="#151515" stroke-width="2"/>
+            <text x="484" y="58" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Hệ quả</text>
+            <text x="484" y="78" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">• Độ trễ cộng dồn qua 4 lần gọi mạng</text>
+            <text x="484" y="96" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">• 1 service lỗi là cả request lỗi</text>
+            <text x="484" y="114" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">• Đổi bảng chung = deploy 4 service cùng lúc</text>
+            <text x="484" y="132" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#ef4444">• Không rollback riêng từng service được</text>
 
-            <line x1="16" y1="204" x2="744" y2="204" stroke="#e7ebf1" stroke-width="2" stroke-dasharray="5 4"/>
+            <line x1="16" y1="164" x2="744" y2="164" stroke="#e7ebf1" stroke-width="2" stroke-dasharray="5 4"/>
 
-            <text x="16" y="230" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#10b981">✓ MICROSERVICES ĐÚNG — async + DB riêng</text>
+            <text x="16" y="192" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#10b981">✓ MICROSERVICES ĐÚNG NGHĨA: DB riêng, giao tiếp qua event</text>
 
-            <rect x="16" y="244" width="104" height="46" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="68" y="272" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">order svc</text>
-            <rect x="148" y="244" width="104" height="46" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="200" y="272" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">payment svc</text>
-            <rect x="280" y="244" width="112" height="46" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="336" y="272" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">inventory svc</text>
-            <rect x="420" y="244" width="120" height="46" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="480" y="272" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">notify svc</text>
+            <rect x="16" y="246" width="110" height="46" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="71" y="274" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">order svc</text>
+            <rect x="16" y="312" width="110" height="32" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="71" y="332" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB order</text>
+            <path d="M71,292 L71,312" stroke="#505a68" stroke-width="1.5"/>
 
-            <rect x="16" y="304" width="90" height="34" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="61" y="326" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB order</text>
-            <rect x="148" y="304" width="104" height="34" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="200" y="326" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB payment</text>
-            <rect x="280" y="304" width="112" height="34" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="336" y="326" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB inventory</text>
-            <rect x="420" y="304" width="120" height="34" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="480" y="326" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB notify</text>
+            <path d="M126,269 L184,269" stroke="#10b981" stroke-width="2" marker-end="url(#m6ag)"/>
+            <text x="155" y="261" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7.5" fill="#505a68">publish</text>
 
-            <path d="M68,290 L68,302" stroke="#505a68" stroke-width="1.5"/>
-            <path d="M200,290 L200,302" stroke="#505a68" stroke-width="1.5"/>
-            <path d="M336,290 L336,302" stroke="#505a68" stroke-width="1.5"/>
-            <path d="M480,290 L480,302" stroke="#505a68" stroke-width="1.5"/>
+            <rect x="186" y="212" width="112" height="152" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="242" y="280" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">Kafka</text>
+            <text x="242" y="296" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7.5" fill="#505a68">OrderCreated</text>
 
-            <rect x="560" y="244" width="60" height="94" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="590" y="282" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">Kafka</text>
-            <text x="590" y="300" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="7" fill="#505a68">event bus</text>
+            <path d="M298,232 L346,232" stroke="#10b981" stroke-width="2" marker-end="url(#m6ag)"/>
+            <path d="M298,288 L346,288" stroke="#10b981" stroke-width="2" marker-end="url(#m6ag)"/>
+            <path d="M298,344 L346,344" stroke="#10b981" stroke-width="2" marker-end="url(#m6ag)"/>
 
-            <path d="M120,266 L558,266" stroke="#10b981" stroke-width="2" marker-end="url(#m6ag)"/>
-            <path d="M558,278 L252,278" stroke="#10b981" stroke-width="2" marker-end="url(#m6ag)"/>
-            <path d="M558,292 L392,292" stroke="#10b981" stroke-width="2" marker-end="url(#m6ag)"/>
+            <rect x="348" y="212" width="120" height="40" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="408" y="236" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">payment svc</text>
+            <rect x="348" y="268" width="120" height="40" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="408" y="292" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">inventory svc</text>
+            <rect x="348" y="324" width="120" height="40" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="408" y="348" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">notify svc</text>
 
-            <rect x="640" y="244" width="104" height="94" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="692" y="278" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Mỗi service</text>
-            <text x="692" y="294" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">deploy riêng</text>
-            <text x="692" y="308" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">rollback riêng</text>
-            <text x="692" y="322" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">scale riêng</text>
+            <rect x="490" y="216" width="104" height="32" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="542" y="236" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB payment</text>
+            <rect x="490" y="272" width="104" height="32" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="542" y="292" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB inventory</text>
+            <rect x="490" y="328" width="104" height="32" rx="6" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="542" y="348" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">DB notify</text>
+            <path d="M468,232 L490,232" stroke="#505a68" stroke-width="1.5"/>
+            <path d="M468,288 L490,288" stroke="#505a68" stroke-width="1.5"/>
+            <path d="M468,344 L490,344" stroke="#505a68" stroke-width="1.5"/>
 
-            <text x="16" y="368" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Order publish "OrderCreated" → payment và inventory tự consume. Không chờ nhau, không biết nhau.</text>
-            <text x="16" y="386" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Một service chết không kéo service khác sập — chỉ lag tăng, xử lý khi nó sống lại.</text>
+            <rect x="616" y="212" width="128" height="152" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="680" y="248" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Mỗi service</text>
+            <text x="680" y="272" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">deploy riêng</text>
+            <text x="680" y="292" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">rollback riêng</text>
+            <text x="680" y="312" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">scale riêng</text>
+            <text x="680" y="332" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">sở hữu dữ liệu riêng</text>
+
+            <text x="16" y="398" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Order publish "OrderCreated"; payment, inventory, notify tự đọc event. Order không cần biết có ai đang nghe.</text>
+            <text x="16" y="418" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Notify chết 10 phút: đơn hàng vẫn tạo được, event nằm chờ trong Kafka, notify sống lại thì xử lý tiếp.</text>
           </svg>
-          <div class="diagram-cap">Hình 6.1 — Cùng là "12 service" nhưng khác hoàn toàn về bản chất</div>
+          <div class="diagram-cap">Hình 6.1 — Cùng là "nhiều service", nhưng khác hẳn nhau về bản chất</div>
         </div>
 
-        <h3>Bốn câu hỏi để tìm service boundary</h3>
+        <p>Con số giúp thấy rõ cái giá của chuỗi gọi đồng bộ: nếu mỗi service sẵn sàng 99,9% thời gian, một request phải đi qua cả 4 service chỉ thành công khi cả 4 cùng sống, tức 0,999<sup>4</sup> ≈ 99,6%. Thời gian chết tăng từ khoảng 43 phút/tháng lên gần 3 giờ/tháng. Độ trễ cũng cộng dồn: 4 lần gọi, mỗi lần 20 ms, là 80 ms chỉ riêng phần chờ nhau.</p>
+
+        <div class="callout callout-info">
+          <div class="callout-ico">i</div>
+          <div class="callout-body">
+            <div class="callout-title">Không phải mọi lời gọi đều phải async</div>
+            <p>Hình 6.1 dùng event cho luồng "đơn hàng đã tạo, ai cần thì xử lý". Nhưng khi cần câu trả lời ngay để hiển thị (ví dụ trang đơn hàng hỏi giá ship), gọi đồng bộ qua HTTP/gRPC là hợp lý. Vấn đề không nằm ở việc có gọi đồng bộ, mà ở <strong>chuỗi gọi đồng bộ dài</strong> trên đường đi chính, và ở việc <strong>dùng chung database</strong> khiến các service không thể đổi schema độc lập.</p>
+          </div>
+        </div>
+
+        <h3>Bốn câu hỏi để tìm ranh giới service</h3>
+        <p>Trong Domain-Driven Design, một vùng nghiệp vụ có ngôn ngữ và dữ liệu riêng gọi là <span class="kw">bounded context</span> (ngữ cảnh có ranh giới). Ví dụ "đơn hàng" trong context bán hàng có giá và khuyến mãi, còn trong context giao hàng chỉ có địa chỉ và cân nặng. Ranh giới service tốt thường trùng với bounded context. Bốn câu hỏi sau giúp tìm ra chúng:</p>
         <ol class="list-num">
-          <li><strong>Dữ liệu nào phải thay đổi cùng nhau trong một transaction?</strong> Nếu hai thứ luôn phải ACID cùng nhau, chúng thuộc cùng một service. Ranh giới transaction là ranh giới service mạnh nhất.</li>
-          <li><strong>Team nào sẽ thay đổi nó?</strong> Nếu cùng một team sửa cả hai, gộp lại. Tách service để hai team khác nhau deploy độc lập — đó là mục đích chính.</li>
-          <li><strong>Tần suất thay đổi và scaling có khác nhau không?</strong> Search cần scale 100× so với profile → tách. Notification cần deploy 10 lần/ngày trong khi billing deploy 1 lần/tháng → tách.</li>
-          <li><strong>Nếu tách sai thì sao?</strong> Tiêu chí quyết định: nếu tách rồi mà mỗi feature vẫn phải deploy 2 service cùng lúc, bạn đã tách sai — gộp lại (điều này hoàn toàn hợp lệ và nên làm).</li>
+          <li><strong>Dữ liệu nào phải thay đổi cùng nhau trong một transaction?</strong> Nếu hai thứ luôn phải thay đổi nguyên tử cùng nhau, chúng nên ở cùng một service. Tách chúng ra là tự chuốc lấy Saga.</li>
+          <li><strong>Team nào sẽ sửa nó?</strong> Nếu cùng một team sửa cả hai phần, cứ gộp lại. Mục đích chính của việc tách service là để hai team khác nhau deploy độc lập.</li>
+          <li><strong>Tải và nhịp thay đổi có khác nhau không?</strong> Search cần chạy trên nhiều máy hơn hẳn trang profile: có lý do để tách. Notification deploy 10 lần/ngày trong khi billing deploy 1 lần/tháng và cần kiểm duyệt kỹ: có lý do để tách.</li>
+          <li><strong>Tách xong thì một feature có phải sửa nhiều service cùng lúc không?</strong> Nếu mỗi feature vẫn phải deploy 2 service cùng nhau, bạn đã tách sai chỗ. Gộp lại là hoàn toàn hợp lệ và nên làm.</li>
         </ol>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Chia theo tầng kỹ thuật là sai lầm phổ biến</div>
-            <p>Tách thành <code>user-service</code>, <code>order-service</code>, <code>payment-service</code> là đúng — đó là bounded context. Tách thành <code>api-service</code>, <code>business-logic-service</code>, <code>data-access-service</code> là sai — mỗi feature phải sửa cả ba, và mỗi request đi qua ba hop mạng vô nghĩa. Đây là lỗi kiến trúc kinh điển của người mới học microservices. Quy tắc: <strong>service theo chiều dọc (nghiệp vụ), không theo chiều ngang (tầng kỹ thuật)</strong>.</p>
+            <p>Tách thành <code>user-service</code>, <code>order-service</code>, <code>payment-service</code> là đúng hướng: mỗi cái là một vùng nghiệp vụ. Tách thành <code>api-service</code>, <code>business-logic-service</code>, <code>data-access-service</code> là sai: feature nào cũng phải sửa cả ba, và request nào cũng đi qua ba lần gọi mạng vô ích. Quy tắc: <strong>chia service theo chiều dọc (nghiệp vụ), không theo chiều ngang (tầng kỹ thuật)</strong>.</p>
+          </div>
+        </div>
+
+        <h3>Tách dần từ monolith: strangler fig</h3>
+        <p>Hiếm khi nên viết lại toàn bộ từ đầu. Cách an toàn là mẫu <span class="kw">strangler fig</span> (cây sung bóp nghẹt, đặt theo loài cây mọc bao quanh cây chủ rồi dần thay thế nó):</p>
+        <ol class="list-num">
+          <li>Đặt một lớp định tuyến (API gateway hoặc reverse proxy) trước monolith. Ban đầu mọi request vẫn đi vào monolith.</li>
+          <li>Chọn một phần ít phụ thuộc, ví dụ notification. Viết service mới cho phần đó, cho nó sở hữu dữ liệu riêng.</li>
+          <li>Chuyển dần lưu lượng của phần đó sang service mới (1%, 10%, rồi 100%), theo dõi lỗi, có thể quay lại ngay.</li>
+          <li>Xoá code cũ trong monolith. Lặp lại với phần tiếp theo, chỉ khi thật sự có lý do để tách.</li>
+        </ol>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Khác biệt cốt lõi: gọi hàm trong tiến trình so với gọi qua mạng. Microservices đổi sự đơn giản lấy khả năng deploy và scale độc lập.</li>
+              <li>Bắt đầu bằng monolith hoặc modular monolith; tách service khi có lý do về tổ chức, tải hoặc nhịp deploy.</li>
+              <li>Distributed monolith (gọi đồng bộ nối tiếp, chung database, deploy cùng lúc) mang nhược điểm của cả hai mô hình.</li>
+              <li>Chia service theo bounded context và ranh giới transaction, không theo tầng kỹ thuật.</li>
+              <li>Tách dần bằng strangler fig, không viết lại toàn bộ một lần.</li>
+            </ul>
           </div>
         </div>

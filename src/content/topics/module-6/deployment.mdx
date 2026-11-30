@@ -1,26 +1,27 @@
 ---
 title: "Deployment & release — đưa code lên mà không gây sự cố"
-description: "Phần lớn sự cố production đến từ thay đổi, không phải từ tải. Vì vậy kỹ thuật release quan trọng ngang kiến trúc."
+description: "Phần lớn sự cố production đến từ thay đổi, không phải từ tải. Bài này so sánh các chiến lược release, giải thích canary, feature flag, expand-contract cho migration, và các chỉ số DORA."
 module: 6
 order: 8
 num: "6.8"
 sectionId: "deployment"
 ---
-<p>Phần lớn sự cố production đến từ <span class="kw-r">thay đổi</span>, không phải từ tải. Vì vậy kỹ thuật release quan trọng ngang kiến trúc. Mục tiêu: <span class="kw">giảm blast radius của mỗi lần deploy và có thể quay lại trong 60 giây</span>.</p>
+<p>Phần lớn sự cố production đến từ <span class="kw-r">thay đổi</span> (code mới, cấu hình mới, migration), không phải từ tải tăng; Google từng ước tính khoảng 70% sự cố của họ bắt nguồn từ thay đổi. Vì vậy cách đưa code lên quan trọng ngang kiến trúc. Hai mục tiêu: <span class="kw">mỗi lần deploy chỉ ảnh hưởng một phần nhỏ người dùng</span> (giảm blast radius), và <span class="kw">quay lại bản cũ được trong khoảng một phút</span>.</p>
 
         <h3>Năm chiến lược release</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Chiến lược</th><th>Cách làm</th><th>Rollback</th><th>Dùng khi</th></tr></thead>
             <tbody>
-              <tr><td><strong>Recreate</strong></td><td>Tắt hết, bật mới</td><td>Chậm (deploy lại)</td><td>Dev/staging, hoặc app không chạy song song được</td></tr>
-              <tr><td><strong>Rolling</strong></td><td>Thay dần từng pod</td><td>Vài phút</td><td>Mặc định cho stateless service</td></tr>
-              <tr><td><strong>Blue-green</strong></td><td>Hai môi trường, switch traffic</td><td><span class="kw-g">Tức thời</span> (switch lại)</td><td>Cần rollback nhanh, DB migration tương thích</td></tr>
-              <tr><td><strong>Canary</strong></td><td>1–5% traffic vào version mới, theo dõi, tăng dần</td><td>Rất nhanh</td><td>Thay đổi rủi ro, cần đo thực tế</td></tr>
-              <tr><td><strong>Feature flag</strong></td><td>Code lên nhưng tắt, bật dần theo user/segment</td><td><span class="kw-g">Tắt cờ, không cần deploy</span></td><td>Tính năng mới, A/B test, kill switch</td></tr>
+              <tr><td><strong>Recreate</strong></td><td>Tắt hết bản cũ rồi bật bản mới; có thời gian ngừng</td><td>Chậm (phải deploy lại)</td><td>Dev/staging, hoặc app không cho phép hai phiên bản chạy song song</td></tr>
+              <tr><td><strong>Rolling</strong></td><td>Thay dần từng pod</td><td>Vài phút (rolling ngược lại)</td><td>Mặc định của Kubernetes cho service stateless</td></tr>
+              <tr><td><strong>Blue-green</strong></td><td>Dựng môi trường mới (green) song song môi trường cũ (blue), rồi chuyển toàn bộ traffic</td><td><span class="kw-g">Tức thời</span> (chuyển traffic về blue)</td><td>Cần rollback nhanh; tốn gấp đôi tài nguyên trong lúc chuyển; migration DB phải tương thích hai chiều</td></tr>
+              <tr><td><strong>Canary</strong></td><td>1–5% traffic sang bản mới, đo, rồi tăng dần</td><td>Rất nhanh (đưa 5% đó về bản cũ)</td><td>Thay đổi rủi ro, cần số liệu thật trước khi mở rộng</td></tr>
+              <tr><td><strong>Feature flag</strong></td><td>Code mới đã lên production nhưng tắt; bật dần theo nhóm người dùng</td><td><span class="kw-g">Tắt cờ, không cần deploy</span></td><td>Tính năng mới, A/B test, công tắc khẩn cấp (kill switch)</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Tên "canary" lấy từ chim hoàng yến mà thợ mỏ than mang xuống hầm: chim nhạy khí độc hơn người, nếu chim gục thì thợ mỏ biết để rút lên. Bản canary đóng vai con chim: nó gặp sự cố trước, trên một phần nhỏ người dùng.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 400" role="img" aria-label="So sánh rolling update, canary và feature flag với cách kiểm soát blast radius">
@@ -29,20 +30,23 @@ sectionId: "deployment"
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">ROLLING — 5% rủi ro trong 100% thời gian</text>
+            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">ROLLING: thay dần từng pod, pod mới nhận traffic ngay khi sẵn sàng</text>
             <rect x="16" y="34" width="728" height="34" rx="7" fill="#eef2f6" stroke="#151515" stroke-width="2"/>
             <rect x="16" y="34" width="50" height="34" rx="7" fill="#fb923c" stroke="#151515" stroke-width="2"/>
             <rect x="72" y="34" width="50" height="34" rx="7" fill="#fb923c" stroke="#151515" stroke-width="2"/>
             <rect x="128" y="34" width="50" height="34" rx="7" fill="#fb923c" stroke="#151515" stroke-width="2"/>
-            <text x="380" y="56" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">mỗi pod mới nhận traffic ngay khi ready — lỗi ảnh hưởng ngay 1/N user</text>
+            <text x="41" y="55" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">v2</text>
+            <text x="97" y="55" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">v2</text>
+            <text x="153" y="55" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">v2</text>
+            <text x="460" y="56" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">v1 còn lại · không có bước dừng để đo: lỗi ở v2 lan dần theo số pod đã thay</text>
 
-            <text x="16" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">CANARY — 5% rủi ro lúc đầu, tăng dần khi có bằng chứng</text>
+            <text x="16" y="102" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">CANARY: 5% traffic trước, chỉ tăng tiếp khi số liệu cho thấy ổn</text>
             <rect x="16" y="114" width="728" height="34" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <rect x="16" y="114" width="36" height="34" rx="7" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
             <text x="34" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">5%</text>
-            <text x="380" y="136" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">so sánh error rate / p99 của canary vs baseline — tự động rollback nếu lệch</text>
+            <text x="390" y="136" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">95% vẫn ở v1 · so tỉ lệ lỗi và p99 của canary với bản ổn định, lệch thì tự rollback</text>
 
-            <text x="16" y="182" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">FEATURE FLAG — deploy và release tách rời</text>
+            <text x="16" y="182" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">FEATURE FLAG: tách deploy khỏi release</text>
             <rect x="16" y="194" width="230" height="46" rx="7" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="131" y="214" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" font-weight="800" fill="#151515">deploy (code lên production)</text>
             <text x="131" y="230" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">flag = OFF, 0 user thấy</text>
@@ -60,48 +64,71 @@ sectionId: "deployment"
 
             <rect x="16" y="262" width="360" height="124" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
             <text x="34" y="286" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Expand–Contract cho migration</text>
-            <text x="34" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Đổi tên cột <code>name</code> → <code>full_name</code>:</text>
-            <text x="34" y="324" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">1. ADD cột mới (nullable)</text>
-            <text x="34" y="338" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">2. deploy code ghi CẢ HAI</text>
-            <text x="34" y="352" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">3. backfill dữ liệu cũ (batch)</text>
-            <text x="34" y="366" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">4. deploy code đọc cột mới</text>
-            <text x="34" y="380" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">5. DROP cột cũ (sau 2 tuần)</text>
+            <text x="34" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Đổi tên cột name → full_name:</text>
+            <text x="34" y="324" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">1. thêm cột mới (cho phép NULL)</text>
+            <text x="34" y="338" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">2. deploy code ghi vào CẢ HAI cột</text>
+            <text x="34" y="352" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">3. chép dữ liệu cũ sang (từng lô)</text>
+            <text x="34" y="366" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">4. deploy code chỉ đọc cột mới</text>
+            <text x="34" y="380" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">5. ngừng ghi cột cũ, sau đó mới DROP</text>
 
             <rect x="392" y="262" width="352" height="124" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="410" y="286" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Vì sao không thể "deploy + migrate cùng lúc"</text>
             <text x="410" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Trong rolling deploy, version cũ và mới chạy</text>
             <text x="410" y="324" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">CÙNG LÚC. Nếu migration xoá cột, version cũ</text>
-            <text x="410" y="340" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">sẽ crash ngay khi query → sập giữa deploy.</text>
+            <text x="410" y="340" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">lỗi ngay khi truy vấn → sự cố giữa deploy.</text>
             <text x="410" y="362" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Quy tắc: mọi migration phải tương thích với</text>
             <text x="410" y="378" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">CẢ version trước và sau. Đó là expand-contract.</text>
           </svg>
-          <div class="diagram-cap">Hình 6.7 — Giảm blast radius: canary và feature flag cho code, expand-contract cho schema</div>
+          <div class="diagram-cap">Hình 6.8 — Giảm blast radius: canary và feature flag cho code, expand-contract cho schema</div>
         </div>
 
         <h3>Ba thứ phải tách rời</h3>
         <ul class="list-bullet">
-          <li><strong>Deploy ≠ Release.</strong> Deploy là đưa code lên server; release là cho user dùng. Tách bằng feature flag → deploy 20 lần/ngày an toàn, release khi sẵn sàng.</li>
-          <li><strong>Schema migration ≠ code deploy.</strong> Như hình trên: expand-contract để cả hai version cùng chạy được.</li>
-          <li><strong>Config ≠ build.</strong> Cùng một image chạy ở dev/staging/prod, khác nhau chỉ ở config (env var, secret). Nếu build riêng cho prod, bạn không test đúng thứ sẽ chạy.</li>
+          <li><strong>Deploy khác release.</strong> Deploy là đưa code lên server; release là cho người dùng thấy tính năng. Tách hai việc bằng feature flag thì có thể deploy 20 lần mỗi ngày một cách an toàn, và bật tính năng khi đã sẵn sàng.</li>
+          <li><strong>Migration schema khác deploy code.</strong> Trong lúc rolling, bản cũ và bản mới cùng chạy trên cùng một database. Vì vậy mỗi migration phải chạy được với cả hai phiên bản, theo kiểu expand-contract như trong hình.</li>
+          <li><strong>Cấu hình khác bản build.</strong> Cùng một image chạy ở dev, staging, production; chỉ khác nhau ở cấu hình (biến môi trường, secret). Nếu build riêng cho production, thứ bạn đã test không phải thứ sẽ chạy.</li>
         </ul>
+
+        <p>Canary làm bằng tay rất dễ bị bỏ qua bước đo. Công cụ như Argo Rollouts (hoặc Flagger) tự động hoá: chuyển từng nấc traffic, chạy truy vấn đo, không đạt thì tự quay lại.</p>
 
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">YAML</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com"># Argo Rollouts: canary tự động với phân tích metric</span>&#10;<span class="c-key">apiVersion</span>: argoproj.io/v1alpha1&#10;<span class="c-key">kind</span>: Rollout&#10;<span class="c-key">metadata</span>: &#123; <span class="c-key">name</span>: order-api &#125;&#10;<span class="c-key">spec</span>:&#10;  <span class="c-key">replicas</span>: <span class="c-num">10</span>&#10;  <span class="c-key">strategy</span>:&#10;    <span class="c-key">canary</span>:&#10;      <span class="c-key">steps</span>:&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">5</span>          <span class="c-com"># 5% traffic</span>&#10;        - <span class="c-key">pause</span>: &#123; <span class="c-key">duration</span>: <span class="c-num">2m</span> &#125;  <span class="c-com"># đo metric 2 phút</span>&#10;        - <span class="c-key">analysis</span>:                <span class="c-com"># tự rollback nếu fail</span>&#10;            <span class="c-key">templates</span>: [&#123; <span class="c-key">templateName</span>: success-rate &#125;]&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">25</span>&#10;        - <span class="c-key">pause</span>: &#123; <span class="c-key">duration</span>: <span class="c-num">5m</span> &#125;&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">50</span>&#10;        - <span class="c-key">pause</span>: &#123;&#125;&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">100</span>&#10;<span class="c-com">---</span>&#10;<span class="c-com"># AnalysisTemplate: điều kiện để tiếp tục</span>&#10;<span class="c-key">kind</span>: AnalysisTemplate&#10;<span class="c-key">spec</span>:&#10;  <span class="c-key">metrics</span>:&#10;    - <span class="c-key">name</span>: success-rate&#10;      <span class="c-key">interval</span>: <span class="c-num">30s</span>&#10;      <span class="c-key">failureLimit</span>: <span class="c-num">2</span>              <span class="c-com"># 2 lần fail → abort</span>&#10;      <span class="c-key">successCondition</span>: <span class="c-str">"result[0] >= 0.995"</span>&#10;      <span class="c-key">provider</span>:&#10;        <span class="c-key">prometheus</span>:&#10;          <span class="c-key">query</span>: |&#10;            sum(rate(http_requests_total&#123;job="canary",status!~"5.."&#125;[2m]))&#10;            / sum(rate(http_requests_total&#123;job="canary"&#125;[2m]))</code></pre>
+          <pre><code><span class="c-com"># Argo Rollouts: canary tự động với phân tích metric</span>&#10;<span class="c-key">apiVersion</span>: argoproj.io/v1alpha1&#10;<span class="c-key">kind</span>: Rollout&#10;<span class="c-key">metadata</span>: &#123; <span class="c-key">name</span>: order-api &#125;&#10;<span class="c-key">spec</span>:&#10;  <span class="c-key">replicas</span>: <span class="c-num">10</span>&#10;  <span class="c-key">strategy</span>:&#10;    <span class="c-key">canary</span>:&#10;      <span class="c-key">steps</span>:&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">5</span>          <span class="c-com"># 5% traffic sang bản mới</span>&#10;        - <span class="c-key">pause</span>: &#123; <span class="c-key">duration</span>: <span class="c-num">2m</span> &#125;  <span class="c-com"># đo metric 2 phút</span>&#10;        - <span class="c-key">analysis</span>:                <span class="c-com"># chạy kiểm tra; không đạt thì tự rollback</span>&#10;            <span class="c-key">templates</span>: [&#123; <span class="c-key">templateName</span>: success-rate &#125;]&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">25</span>&#10;        - <span class="c-key">pause</span>: &#123; <span class="c-key">duration</span>: <span class="c-num">5m</span> &#125;&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">50</span>&#10;        - <span class="c-key">pause</span>: &#123;&#125;                 <span class="c-com"># dừng chờ người bấm tiếp</span>&#10;        - <span class="c-key">setWeight</span>: <span class="c-num">100</span>&#10;<span class="c-com">---</span>&#10;<span class="c-com"># AnalysisTemplate: điều kiện để được đi tiếp</span>&#10;<span class="c-key">apiVersion</span>: argoproj.io/v1alpha1&#10;<span class="c-key">kind</span>: AnalysisTemplate&#10;<span class="c-key">metadata</span>: &#123; <span class="c-key">name</span>: success-rate &#125;&#10;<span class="c-key">spec</span>:&#10;  <span class="c-key">metrics</span>:&#10;    - <span class="c-key">name</span>: success-rate&#10;      <span class="c-key">interval</span>: <span class="c-num">30s</span>&#10;      <span class="c-key">failureLimit</span>: <span class="c-num">2</span>              <span class="c-com"># fail quá 2 lần → huỷ, quay về bản cũ</span>&#10;      <span class="c-key">successCondition</span>: <span class="c-str">"result[0] >= 0.995"</span>&#10;      <span class="c-key">provider</span>:&#10;        <span class="c-key">prometheus</span>:&#10;          <span class="c-key">query</span>: |&#10;            sum(rate(http_requests_total&#123;job="canary",status!~"5.."&#125;[2m]))&#10;            / sum(rate(http_requests_total&#123;job="canary"&#125;[2m]))</code></pre>
         </div>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Canary không có baseline là canary vô dụng</div>
-            <p>Nhiều team bật canary 5% rồi "chờ xem có lỗi không". Nhưng nếu bạn không so sánh với baseline (95% còn lại) một cách tự động, bạn sẽ không phát hiện: error rate tăng từ 0,1% lên 0,4% (vẫn "trông ổn" nhưng gấp 4 lần), p99 tăng 80ms, hay CPU cao hơn 30%. Canary đúng phải có <strong>phân tích so sánh</strong>: error rate canary vs stable, latency p99 canary vs stable, và ngưỡng cụ thể. Và phải <strong>tự động abort</strong> — nếu cần người quyết định, sự cố đã lan ra trước khi ai kịp xem dashboard. Đây là khác biệt giữa "có canary" và "canary hoạt động".</p>
+            <div class="callout-title">Canary không so với bản ổn định là canary vô dụng</div>
+            <p>Nhiều team bật canary 5% rồi "chờ xem có lỗi không". Nếu không tự động so với bản ổn định (95% còn lại), bạn sẽ không thấy được: tỉ lệ lỗi tăng từ 0,1% lên 0,4% (trông vẫn ổn, nhưng gấp 4 lần), p99 tăng 80 ms, hay CPU cao hơn 30%. Canary đúng nghĩa phải có <strong>phân tích so sánh</strong> (tỉ lệ lỗi, p99 của canary so với bản ổn định, kèm ngưỡng cụ thể) và <strong>tự động huỷ</strong> khi vượt ngưỡng. Nếu phải đợi người quyết định, sự cố đã lan rộng trước khi có ai kịp mở dashboard.</p>
           </div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Ba chỉ số của một quy trình release tốt</div>
-            <p><strong>Deployment frequency:</strong> nhiều lần/ngày (không phải tháng). <strong>Lead time for changes:</strong> từ commit đến production &lt; 1 giờ. <strong>Change failure rate:</strong> &lt; 15% deploy gây sự cố, và <strong>MTTR &lt; 1 giờ</strong>. Bốn chỉ số này (từ DORA) tương quan trực tiếp với hiệu quả tổ chức — và nghịch lý là: deploy <em>thường xuyên hơn</em> với batch nhỏ lại <em>an toàn hơn</em> deploy lớn mỗi tháng, vì mỗi thay đổi nhỏ dễ khoanh vùng và rollback. Trong phỏng vấn, nếu được hỏi về vận hành, nêu DORA metrics thể hiện bạn hiểu cả khía cạnh tổ chức.</p>
+            <div class="callout-title">Bốn chỉ số DORA của một quy trình release tốt</div>
+            <p>Nghiên cứu DORA (DevOps Research and Assessment) dùng bốn chỉ số, và nhóm làm tốt nhất thường đạt:</p>
+            <ul class="list-bullet">
+              <li><strong>Tần suất deploy:</strong> bất cứ khi nào cần, nhiều lần mỗi ngày.</li>
+              <li><strong>Thời gian từ commit tới production:</strong> dưới một ngày, thậm chí dưới một giờ.</li>
+              <li><strong>Tỉ lệ deploy gây sự cố:</strong> thấp, cỡ dưới 15% hoặc ít hơn.</li>
+              <li><strong>Thời gian khôi phục sau một deploy lỗi:</strong> dưới một giờ.</li>
+            </ul>
+            <p>Điều nghe có vẻ ngược đời: deploy <em>thường xuyên hơn</em> với thay đổi nhỏ lại <em>an toàn hơn</em> deploy lớn mỗi tháng, vì mỗi thay đổi nhỏ dễ khoanh vùng và dễ rollback. Trong phỏng vấn, nhắc tới DORA cho thấy bạn hiểu cả khía cạnh tổ chức của vận hành.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Phần lớn sự cố đến từ thay đổi; mỗi lần deploy phải nhỏ, có giới hạn phạm vi và rollback được nhanh.</li>
+              <li>Rolling là mặc định; blue-green cho rollback tức thời; canary cho thay đổi rủi ro; feature flag tách deploy khỏi release.</li>
+              <li>Canary phải so với bản ổn định và tự động huỷ khi vượt ngưỡng.</li>
+              <li>Migration theo expand-contract: thêm trước, chuyển dần, xoá sau cùng; luôn tương thích với cả bản cũ và bản mới.</li>
+              <li>Cùng một image cho mọi môi trường, chỉ khác cấu hình. Theo dõi bốn chỉ số DORA.</li>
+            </ul>
           </div>
         </div>

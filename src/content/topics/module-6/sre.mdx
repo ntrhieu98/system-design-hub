@@ -1,31 +1,34 @@
 ---
 title: "SRE — SLO, error budget và on-call"
-description: "SRE không phải \"đội vận hành\". Nó là cách áp dụng tư duy kỹ thuật vào vận hành, với một công cụ trung tâm: error budget — biến \"hệ thống có đủ tốt không\" thành câu hỏi có số."
+description: "SRE không phải \"đội vận hành\". Nó là cách áp dụng tư duy kỹ thuật vào vận hành, với một công cụ trung tâm: error budget, biến câu hỏi \"hệ thống có đủ ổn định không\" thành một con số để ra quyết định."
 module: 6
 order: 4
 num: "6.4"
 sectionId: "sre"
 ---
-<p>SRE không phải "đội vận hành". Nó là cách áp dụng tư duy kỹ thuật vào vận hành, với một công cụ trung tâm: <span class="kw">error budget</span> — biến "hệ thống có đủ tốt không" thành câu hỏi có số.</p>
+<p><span class="kw">SRE</span> (Site Reliability Engineering) là cách Google áp dụng tư duy kỹ thuật phần mềm vào việc vận hành hệ thống. Nó không phải tên gọi mới của "đội vận hành". Công cụ trung tâm của SRE là <span class="kw">error budget</span> (ngân sách lỗi): thay vì tranh luận cảm tính "hệ thống đã đủ ổn định chưa, có nên release tiếp không", hai bên nhìn vào một con số.</p>
 
         <h3>SLI → SLO → SLA → error budget</h3>
+        <p>Bốn khái niệm nối tiếp nhau. Hình dung như một tiệm giao hàng: <em>SLI</em> là bạn đo được 97% đơn giao đúng giờ; <em>SLO</em> là mục tiêu nội bộ "ít nhất 95% đơn đúng giờ"; <em>SLA</em> là điều ghi trong hợp đồng với khách "dưới 90% thì hoàn tiền"; <em>error budget</em> là 5% đơn được phép trễ mà vẫn đạt mục tiêu.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Khái niệm</th><th>Định nghĩa</th><th>Ví dụ cụ thể</th></tr></thead>
             <tbody>
-              <tr><td><strong>SLI</strong></td><td>Số đo thực tế</td><td>"Tỉ lệ request <code>/checkout</code> trả 200 trong &lt; 500ms" = 99,95%</td></tr>
-              <tr><td><strong>SLO</strong></td><td>Mục tiêu nội bộ cho SLI</td><td>"99,9% trong cửa sổ 28 ngày"</td></tr>
-              <tr><td><strong>SLA</strong></td><td>Cam kết pháp lý với khách</td><td>"99,5%, vi phạm → hoàn 10% phí"</td></tr>
-              <tr><td><strong>Error budget</strong></td><td>100% − SLO</td><td>0,1% của 28 ngày = <strong>40 phút 19 giây</strong> downtime được phép</td></tr>
+              <tr><td><strong>SLI</strong> (indicator)</td><td>Số đo thực tế về chất lượng dịch vụ</td><td>Tỉ lệ request <code>/checkout</code> trả về thành công trong dưới 500 ms: đo được 99,95%</td></tr>
+              <tr><td><strong>SLO</strong> (objective)</td><td>Mục tiêu nội bộ cho SLI</td><td>Ít nhất 99,9% trong mỗi cửa sổ 28 ngày</td></tr>
+              <tr><td><strong>SLA</strong> (agreement)</td><td>Cam kết trong hợp đồng với khách, vi phạm thì bồi thường</td><td>99,5%; thấp hơn thì hoàn 10% phí</td></tr>
+              <tr><td><strong>Error budget</strong></td><td>100% − SLO</td><td>0,1% của 28 ngày = <strong>40 phút 19 giây</strong> được phép lỗi</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Để ý SLA (99,5%) đặt <em>thấp hơn</em> SLO (99,9%). Khoảng chênh đó là vùng đệm: khi SLO bị vi phạm, đội kỹ thuật được cảnh báo và sửa trước khi chạm tới mức phải bồi thường khách.</p>
 
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
-            <div class="callout-title">Bảng quy đổi nhanh — học thuộc</div>
-            <p><strong>99%</strong> / 30 ngày = 7 giờ 18 phút. <strong>99,9%</strong> = 43 phút 50 giây. <strong>99,95%</strong> = 21 phút 55 giây. <strong>99,99%</strong> = 4 phút 23 giây. <strong>99,999%</strong> = 26 giây. Đây là con số nên nhớ vì nó xuất hiện trong hầu hết buổi phỏng vấn khi bàn về reliability. Và một hệ thống gồm 5 service nối tiếp, mỗi cái 99,9%, cho SLI tổng chỉ <strong>99,5%</strong> (0,999⁵) — tức 3,6 giờ/tháng. Đó là lý do "chuỗi phụ thuộc" là kẻ thù của reliability.</p>
+            <div class="callout-title">Bảng quy đổi nhanh, nên nhớ</div>
+            <p>Thời gian được phép lỗi mỗi tháng (tháng trung bình 30,4 ngày): <strong>99%</strong> = 7 giờ 18 phút. <strong>99,9%</strong> = 43 phút 50 giây. <strong>99,95%</strong> = 21 phút 55 giây. <strong>99,99%</strong> = 4 phút 23 giây. <strong>99,999%</strong> = 26 giây. Các con số này xuất hiện trong hầu hết buổi phỏng vấn khi bàn về độ tin cậy.</p>
+            <p>Thêm một phép tính: hệ thống gồm 5 service gọi nối tiếp, mỗi cái đạt 99,9%, thì request chỉ thành công khi cả 5 cùng ổn: 0,999<sup>5</sup> ≈ <strong>99,5%</strong>, tức khoảng 3,6 giờ lỗi mỗi tháng. Vì vậy chuỗi phụ thuộc dài là kẻ thù của độ tin cậy (bài 6.1).</p>
           </div>
         </div>
 
@@ -36,7 +39,7 @@ sectionId: "sre"
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">28 NGÀY — BUỘC PHẢI CÓ 99,9% ⇒ 40 PHÚT BUDGET</text>
+            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">SLO 99,9% TRONG 28 NGÀY ⇒ ĐƯỢC PHÉP LỖI 40 PHÚT (ERROR BUDGET)</text>
 
             <rect x="16" y="34" width="728" height="80" rx="9" fill="#f8fafc" stroke="#151515" stroke-width="2"/>
             <line x1="16" y1="74" x2="744" y2="74" stroke="#e7ebf1" stroke-width="1"/>
@@ -45,8 +48,7 @@ sectionId: "sre"
             <text x="106" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">tuần 1 — tiêu 2 phút</text>
 
             <rect x="220" y="34" width="120" height="80" rx="4" fill="#fee2e2" fill-opacity="0.8" stroke="none"/>
-            <text x="280" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">sự cố A</text>
-            <text x="280" y="118" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">18 phút</text>
+            <text x="280" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">A: 18 phút</text>
 
             <rect x="380" y="34" width="90" height="80" rx="4" fill="#fee2e2" fill-opacity="0.8" stroke="none"/>
             <text x="425" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">B: 12 phút</text>
@@ -54,6 +56,9 @@ sectionId: "sre"
             <rect x="510" y="34" width="234" height="80" rx="9" fill="#fef3c7" fill-opacity="0.6" stroke="none"/>
             <text x="627" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#b45309">còn 8 phút budget</text>
 
+            <text x="16" y="130" font-family="JetBrains Mono, monospace" font-size="8" fill="#8b95a3">ngày 1</text>
+            <text x="744" y="130" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8" fill="#8b95a3">ngày 28 →</text>
+            <text x="380" y="130" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">dòng thời gian 28 ngày; mỗi sự cố "ăn" một phần budget</text>
             <text x="16" y="152" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="700" fill="#505a68">Đã tiêu: 32/40 phút (80%)</text>
 
             <rect x="16" y="166" width="728" height="14" rx="7" fill="#eef2f6" stroke="#151515" stroke-width="1.5"/>
@@ -61,49 +66,70 @@ sectionId: "sre"
             <text x="606" y="178" font-family="JetBrains Mono, monospace" font-size="9" fill="#fb923c">80%</text>
 
             <rect x="16" y="200" width="352" height="76" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="224" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Khi budget &lt; 25% còn lại</text>
-            <text x="34" y="246" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Đóng băng feature mới</text>
-            <text x="34" y="262" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Dồn toàn lực vào reliability</text>
-            <text x="34" y="274" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Đây là quy tắc tổ chức, không phải kỹ thuật.</text>
+            <text x="34" y="222" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Khi budget sắp hết hoặc đã hết</text>
+            <text x="34" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Tạm dừng release feature mới</text>
+            <text x="34" y="255" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Dồn sức sửa độ ổn định</text>
+            <text x="34" y="268" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Quy tắc thoả thuận trước giữa dev và SRE.</text>
 
             <rect x="384" y="200" width="360" height="76" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="402" y="224" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Khi budget còn nhiều</text>
-            <text x="402" y="246" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Đẩy feature nhanh hơn, chấp nhận rủi ro</text>
-            <text x="402" y="262" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Có thể chạy chaos experiment</text>
-            <text x="402" y="274" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">Reliability không phải "càng cao càng tốt".</text>
+            <text x="402" y="222" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Khi budget còn nhiều</text>
+            <text x="402" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Release nhanh hơn, dám thử thay đổi lớn</text>
+            <text x="402" y="255" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ Có thể chạy chaos experiment</text>
+            <text x="402" y="268" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">Reliability không phải "càng cao càng tốt".</text>
 
             <rect x="16" y="292" width="728" height="72" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="34" y="316" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Vì sao SLO 100% là sai lầm</text>
-            <text x="34" y="338" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Chi phí tăng phi tuyến: từ 99,9% lên 99,99% tốn gấp 10× công sức (redundancy, multi-region, testing). Không user nào phân biệt được 99,99% và 99,999%.</text>
-            <text x="34" y="356" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Và nếu SLO = 100%, error budget = 0 → mọi deploy đều "vi phạm" → quy tắc mất ý nghĩa. SLO phải đủ thấp để đạt được, đủ cao để user hài lòng.</text>
+            <text x="34" y="338" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Mỗi số 9 thêm vào tốn nhiều hơn hẳn (dự phòng, multi-region, test). Mạng và điện thoại của người dùng đã kém tin cậy hơn 99,99%.</text>
+            <text x="34" y="356" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">SLO 100% nghĩa là budget = 0: mọi thay đổi đều thành vi phạm. SLO phải đủ thấp để đạt được, đủ cao để người dùng hài lòng.</text>
           </svg>
-          <div class="diagram-cap">Hình 6.3 — Error budget biến reliability thành quyết định kinh doanh, không phải tranh luận cảm tính</div>
+          <div class="diagram-cap">Hình 6.4 — Error budget biến reliability thành quyết định kinh doanh, không phải tranh luận cảm tính</div>
         </div>
 
-        <h3>Chọn SLI nào — ba loại</h3>
+        <h3>Chọn SLI nào: ba cách đo</h3>
         <ol class="list-num">
-          <li><strong>Request-based:</strong> tỉ lệ request thành công / tổng request. Dễ đo, đúng cho API. Nhược điểm: không phản ánh user không gọi được (vì app crash trước khi gửi request).</li>
-          <li><strong>Window-based:</strong> tỉ lệ thời gian hệ thống "tốt" (ví dụ &lt; 1% request lỗi trong mỗi phút). Gần với trải nghiệm người dùng hơn request-based.</li>
-          <li><strong>User-journey-based:</strong> tỉ lệ user hoàn thành được flow (đăng nhập → tìm → mua). Đúng nhất nhưng khó đo, cần instrumentation đặc biệt.</li>
+          <li><strong>Theo request:</strong> số request thành công chia tổng số request. Dễ đo, hợp với API. Nhược điểm: không thấy được người dùng không gửi nổi request (ví dụ app crash ngay khi mở, hoặc DNS hỏng).</li>
+          <li><strong>Theo cửa sổ thời gian:</strong> tỉ lệ số phút "tốt" (ví dụ phút có dưới 1% request lỗi). Dễ hiểu theo kiểu "hệ thống sập bao nhiêu phút", và không bị lệch vì ban đêm ít request. Nhược điểm: một phút có 1,1% lỗi bị tính là hỏng hoàn toàn.</li>
+          <li><strong>Theo hành trình người dùng:</strong> tỉ lệ người dùng hoàn thành được cả luồng (đăng nhập → tìm kiếm → thanh toán). Sát với trải nghiệm thật nhất, nhưng khó đo, cần gắn đo đạc ở client hoặc chạy kiểm thử tổng hợp (synthetic check) định kỳ.</li>
         </ol>
+
+        <p>Đo SLI xong, cần cảnh báo khi budget bị tiêu quá nhanh. <span class="kw">Burn rate</span> là tốc độ tiêu budget so với tốc độ "vừa hết đúng vào cuối kỳ". Burn rate 1 nghĩa là cứ đà này thì cuối 30 ngày vừa hết budget; burn rate 14,4 nghĩa là hết sau khoảng 2 ngày (30 / 14,4). Cách Google SRE Workbook khuyên dùng là cảnh báo <em>nhiều cửa sổ</em>: một cửa sổ dài để chắc rằng sự cố là thật, kèm một cửa sổ ngắn để cảnh báo tự tắt ngay khi sự cố đã hết.</p>
 
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">PROMQL</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com"># SLI: tỉ lệ request /checkout thành công trong 5 phút</span>&#10;<span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>, status!~<span class="c-str">"5.."</span>&#125;[<span class="c-num">5m</span>]))&#10;/&#10;<span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>&#125;[<span class="c-num">5m</span>]))&#10;&#10;<span class="c-com"># Multi-window, multi-burn-rate alert (Google SRE workbook)</span>&#10;<span class="c-com"># Cửa sổ ngắn bắt sự cố đột ngột, cửa sổ dài tránh false positive</span>&#10;&#10;<span class="c-com"># Burn rate = mức tiêu budget so với tốc độ bình thường</span>&#10;<span class="c-com"># 14.4x trong 1h + 5m  → đốt hết budget 30 ngày trong 2 ngày ⇒ PAGE</span>&#10;<span class="c-key">sum</span>(rate(http_requests_total&#123;status=~<span class="c-str">"5.."</span>&#125;[<span class="c-num">1h</span>]))&#10;/ <span class="c-key">sum</span>(rate(http_requests_total[<span class="c-num">1h</span>])) &gt; (<span class="c-num">14.4</span> * <span class="c-num">0.001</span>)&#10;&#10;<span class="c-com"># 6x trong 6h → đốt hết trong 5 ngày ⇒ TICKET (không đánh thức ai lúc 3h sáng)</span>&#10;<span class="c-key">sum</span>(rate(http_requests_total&#123;status=~<span class="c-str">"5.."</span>&#125;[<span class="c-num">6h</span>]))&#10;/ <span class="c-key">sum</span>(rate(http_requests_total[<span class="c-num">6h</span>])) &gt; (<span class="c-num">6</span> * <span class="c-num">0.001</span>)&#10;&#10;<span class="c-com"># Latency SLI: p99 dưới 500ms (dùng histogram bucket, không dùng average)</span>&#10;histogram_quantile(<span class="c-num">0.99</span>,&#10;  <span class="c-key">sum</span> <span class="c-key">by</span> (le) (rate(http_request_duration_seconds_bucket[<span class="c-num">5m</span>]))&#10;) &gt; <span class="c-num">0.5</span></code></pre>
+          <pre><code><span class="c-com"># SLI: tỉ lệ request /checkout thành công trong 5 phút</span>&#10;<span class="c-com"># (5xx tính là lỗi; 4xx là lỗi phía client nên không trừ vào SLO)</span>&#10;<span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>, status!~<span class="c-str">"5.."</span>&#125;[<span class="c-num">5m</span>]))&#10;/&#10;<span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>&#125;[<span class="c-num">5m</span>]))&#10;&#10;<span class="c-com"># Burn rate = tốc độ tiêu budget so với tốc độ "vừa hết đúng sau 30 ngày"</span>&#10;<span class="c-com"># SLO 99,9% ⇒ tỉ lệ lỗi cho phép là 0.001. Burn rate 14.4 ⇒ hết budget sau ~2 ngày</span>&#10;&#10;<span class="c-com"># PAGE: burn rate 14.4 trong 1 giờ VÀ vẫn còn đúng trong 5 phút gần nhất</span>&#10;(&#10;  <span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>, status=~<span class="c-str">"5.."</span>&#125;[<span class="c-num">1h</span>]))&#10;  / <span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>&#125;[<span class="c-num">1h</span>])) &gt; (<span class="c-num">14.4</span> * <span class="c-num">0.001</span>)&#10;)&#10;<span class="c-key">and</span>&#10;(&#10;  <span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>, status=~<span class="c-str">"5.."</span>&#125;[<span class="c-num">5m</span>]))&#10;  / <span class="c-key">sum</span>(rate(http_requests_total&#123;route=<span class="c-str">"/checkout"</span>&#125;[<span class="c-num">5m</span>])) &gt; (<span class="c-num">14.4</span> * <span class="c-num">0.001</span>)&#10;)&#10;&#10;<span class="c-com"># PAGE:   burn rate 6 trong 6 giờ (kèm cửa sổ 30 phút) ⇒ hết budget sau 5 ngày</span>&#10;<span class="c-com"># TICKET: burn rate 1 trong 3 ngày (kèm cửa sổ 6 giờ) ⇒ xử lý trong giờ làm việc</span>&#10;<span class="c-com"># (viết giống khối trên, chỉ đổi hệ số và cửa sổ)</span>&#10;&#10;<span class="c-com"># Latency SLI: p99 dưới 500 ms, tính từ histogram (không dùng trung bình)</span>&#10;histogram_quantile(<span class="c-num">0.99</span>,&#10;  <span class="c-key">sum</span> <span class="c-key">by</span> (le) (rate(http_request_duration_seconds_bucket&#123;route=<span class="c-str">"/checkout"</span>&#125;[<span class="c-num">5m</span>]))&#10;) &gt; <span class="c-num">0.5</span></code></pre>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Ba nguyên tắc alerting để không bị báo động giả</div>
-            <p><strong>1. Alert theo triệu chứng, không theo nguyên nhân.</strong> Alert "CPU &gt; 80%" là nguyên nhân — có thể hoàn toàn bình thường. Alert "error rate &gt; 1%" là triệu chứng người dùng đang đau. Chỉ page khi có triệu chứng; nguyên nhân để dashboard.<strong> 2. Mỗi alert phải có runbook.</strong> Nếu bạn không viết được "khi alert này cháy, làm 3 bước sau", alert đó chưa sẵn sàng — nó sẽ chỉ làm người trực hoang mang.<strong> 3. Alert phải actionable.</strong> Nếu alert cháy và câu trả lời là "chờ nó tự hết", xoá alert đi. Mỗi alert giả làm giảm độ tin cậy vào toàn bộ hệ thống alert — đến lúc có sự cố thật, người trực sẽ bỏ qua.</p>
+            <div class="callout-title">Ba nguyên tắc để không bị báo động giả</div>
+            <ol class="list-num">
+              <li><strong>Cảnh báo theo triệu chứng, không theo nguyên nhân.</strong> "CPU &gt; 80%" là nguyên nhân, và có thể hoàn toàn bình thường. "Tỉ lệ lỗi &gt; 1%" là triệu chứng: người dùng đang bị ảnh hưởng. Chỉ gọi người trực (page) khi có triệu chứng; nguyên nhân để trên dashboard phục vụ điều tra.</li>
+              <li><strong>Mỗi cảnh báo phải có runbook.</strong> Runbook là tài liệu "khi cảnh báo này kêu, làm các bước sau". Nếu không viết được runbook, cảnh báo đó chưa sẵn sàng; nó chỉ làm người trực hoang mang.</li>
+              <li><strong>Cảnh báo phải dẫn tới hành động.</strong> Nếu cảnh báo kêu và câu trả lời là "chờ nó tự hết", hãy xoá nó. Mỗi cảnh báo giả làm người trực tin hệ thống cảnh báo ít hơn, đến khi có sự cố thật thì họ bỏ qua.</li>
+            </ol>
           </div>
         </div>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">On-call bền vững — những con số</div>
-            <p>Một rotation bền vững: tối đa <strong>2 sự cố/12h shift</strong>, tối đa <strong>1 tuần on-call mỗi 4–6 tuần</strong>, và <strong>không quá 25% thời gian</strong> dành cho vận hành (Google SRE: 50% là trần, 25% là mục tiêu). Nếu on-call liên tục bị đánh thức, đó là bug của hệ thống, không phải của người trực. Chỉ số cần theo dõi: <strong>số trang/tuần</strong>, <strong>tỉ lệ false positive</strong>, <strong>thời gian khôi phục trung bình (MTTR)</strong>. Và quy tắc quan trọng: sau mỗi sự cố, viết <strong>blameless postmortem</strong> với action item có owner và deadline — nếu không có action item, sự cố đó sẽ lặp lại.</p>
+            <div class="callout-title">On-call bền vững: những con số</div>
+            <p>Theo sách SRE của Google: mỗi ca trực 12 giờ tối đa khoảng <strong>2 sự cố</strong> (mỗi sự cố cần thời gian điều tra, sửa, viết postmortem); kỹ sư SRE dành <strong>tối đa 50% thời gian</strong> cho việc vận hành, phần còn lại để làm kỹ thuật giúp hệ thống tự ổn định hơn; trong đó trực on-call <strong>không quá 25%</strong>. Với ca trực theo tuần, 25% nghĩa là mỗi người trực tối đa 1 tuần trong 4 tuần, nên một vòng trực cần ít nhất 4 người, tốt hơn là 6–8.</p>
+            <p>Nếu người trực liên tục bị đánh thức, đó là lỗi của hệ thống chứ không phải của người trực. Theo dõi: <strong>số lần bị gọi mỗi tuần</strong>, <strong>tỉ lệ cảnh báo giả</strong>, <strong>thời gian khôi phục trung bình (MTTR)</strong>. Sau mỗi sự cố, viết <strong>blameless postmortem</strong> (bản phân tích sự cố không đổ lỗi cá nhân, tập trung vào vì sao hệ thống cho phép lỗi xảy ra), với việc cần làm có người chịu trách nhiệm và hạn chót. Không có việc cần làm thì sự cố sẽ lặp lại.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>SLI là số đo, SLO là mục tiêu nội bộ, SLA là cam kết hợp đồng (đặt thấp hơn SLO), error budget = 100% − SLO.</li>
+              <li>99,9% mỗi tháng ≈ 43 phút lỗi; 99,99% ≈ 4 phút. Chuỗi phụ thuộc nối tiếp nhân các tỉ lệ với nhau.</li>
+              <li>Budget còn nhiều thì release nhanh; hết budget thì dừng release, tập trung sửa độ ổn định. SLO 100% là vô nghĩa.</li>
+              <li>Cảnh báo theo burn rate với nhiều cửa sổ; chỉ page khi người dùng bị ảnh hưởng; mỗi cảnh báo có runbook.</li>
+              <li>On-call tối đa khoảng 2 sự cố mỗi ca, không quá 25% thời gian; postmortem không đổ lỗi, có việc cần làm cụ thể.</li>
+            </ul>
           </div>
         </div>
