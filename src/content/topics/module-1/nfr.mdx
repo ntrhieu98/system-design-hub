@@ -1,46 +1,81 @@
 ---
 title: "Non-functional requirements — phần quyết định kiến trúc"
-description: "Functional requirements quyết định tính năng. Non-functional requirements (NFR) quyết định kiến trúc."
+description: "Functional requirements cho biết hệ thống làm gì. Non-functional requirements cho biết hệ thống phải làm tốt đến mức nào: nhanh cỡ nào, được phép ngừng bao lâu, có được mất dữ liệu không. Chính phần này quyết định kiến trúc."
 module: 1
 order: 2
 num: "1.2"
 sectionId: "nfr"
 ---
-<p>Functional requirements quyết định <em>tính năng</em>. Non-functional requirements (NFR) quyết định <em>kiến trúc</em>. Hai hệ thống cùng tính năng nhưng NFR khác nhau sẽ có kiến trúc hoàn toàn khác.</p>
+<p>Yêu cầu của một hệ thống chia làm hai loại:</p>
+        <ul class="list-bullet">
+          <li><span class="kw">Functional requirements</span> (yêu cầu chức năng): hệ thống <em>làm gì</em>. Ví dụ: "người dùng gửi được tin nhắn", "người dùng xem được lịch sử chat".</li>
+          <li><span class="kw">Non-functional requirements</span> (NFR, yêu cầu phi chức năng): hệ thống phải làm <em>tốt đến mức nào</em>. Ví dụ: "tin nhắn tới người nhận trong vòng 1 giây", "không bao giờ mất tin nhắn đã gửi", "hệ thống ngừng tổng cộng không quá 1 giờ mỗi năm".</li>
+        </ul>
+        <p>Tính năng quyết định bạn viết code gì, còn NFR quyết định <strong>kiến trúc</strong>. Một trang blog cá nhân và một ứng dụng ngân hàng đều có tính năng "đăng nhập, xem dữ liệu, sửa dữ liệu". Nhưng blog chậm vài giây hay ngừng một buổi cũng không sao, còn ngân hàng thì không được sai một đồng và không được ngừng giữa giờ giao dịch. Vì vậy kiến trúc của hai hệ thống khác nhau hoàn toàn.</p>
 
+        <h3>Các NFR thường gặp</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>NFR</th><th>Câu hỏi cần trả lời</th><th>Ảnh hưởng kiến trúc</th></tr></thead>
+            <thead><tr><th>NFR</th><th>Câu hỏi cần trả lời</th><th>Ảnh hưởng tới kiến trúc</th></tr></thead>
             <tbody>
-              <tr><td><span class="kw">Availability</span></td><td>Chịu được bao nhiêu downtime/năm?</td><td>Số replica, multi-AZ, failover, health check</td></tr>
-              <tr><td><span class="kw">Latency</span></td><td>P99 phải dưới bao nhiêu ms?</td><td>Cache, CDN, edge compute, denormalization</td></tr>
-              <tr><td><span class="kw">Consistency</span></td><td>Đọc có được phép stale không?</td><td>Replica read, quorum, consensus, versioning</td></tr>
-              <tr><td><span class="kw">Durability</span></td><td>Mất dữ liệu được không?</td><td>WAL, replication 3×, backup, cross-region</td></tr>
-              <tr><td><span class="kw">Scalability</span></td><td>Scale theo chiều nào?</td><td>Stateless service, sharding, partition</td></tr>
-              <tr><td><span class="kw">Cost</span></td><td>Ngân sách hạ tầng?</td><td>Chọn managed service, spot instance, tiering</td></tr>
-              <tr><td><span class="kw">Security</span></td><td>Dữ liệu nhạy cảm cỡ nào?</td><td>Encryption, zero-trust, audit log, PII tách riêng</td></tr>
+              <tr><td><span class="kw">Availability</span> (độ sẵn sàng)</td><td>Hệ thống được phép ngừng hoạt động bao lâu mỗi năm?</td><td>Chạy nhiều bản server và database, đặt ở nhiều data center, tự chuyển sang bản dự phòng khi bản chính hỏng (<em>failover</em>)</td></tr>
+              <tr><td><span class="kw">Latency</span> (độ trễ)</td><td>Người dùng phải nhận phản hồi trong bao lâu? Thường đặt mục tiêu cho P99 (bài 1.5), ví dụ "99% request dưới 200&nbsp;ms"</td><td>Cache, CDN, đặt server gần người dùng, chuẩn bị sẵn dữ liệu trước khi người dùng cần</td></tr>
+              <tr><td><span class="kw">Consistency</span> (tính nhất quán)</td><td>Người dùng có chấp nhận thấy dữ liệu cũ vài giây không? (bài 0.7)</td><td>Được đọc từ bản sao hay bắt buộc đọc từ bản chính, có cần các node thống nhất trước khi trả lời không</td></tr>
+              <tr><td><span class="kw">Durability</span> (độ bền dữ liệu)</td><td>Dữ liệu đã lưu có được phép mất không?</td><td>Ghi mỗi dữ liệu ra nhiều bản (thường là 3), backup định kỳ, sao lưu sang vùng địa lý khác</td></tr>
+              <tr><td><span class="kw">Scalability</span> (khả năng mở rộng)</td><td>Khi lượng người dùng tăng gấp 10, có chịu được bằng cách thêm máy không?</td><td>Server không giữ trạng thái riêng (stateless, bài 1.4), chia dữ liệu ra nhiều database (sharding, bài 3.5)</td></tr>
+              <tr><td><span class="kw">Cost</span> (chi phí)</td><td>Ngân sách hạ tầng mỗi tháng là bao nhiêu?</td><td>Dùng dịch vụ có sẵn của cloud thay vì tự vận hành, dùng máy giá rẻ cho việc không gấp, chuyển dữ liệu ít dùng sang nơi lưu rẻ hơn</td></tr>
+              <tr><td><span class="kw">Security</span> (bảo mật)</td><td>Dữ liệu nhạy cảm đến mức nào? Ai được xem?</td><td>Mã hoá dữ liệu, phân quyền chặt, ghi nhật ký mọi lần truy cập (audit log), tách riêng thông tin cá nhân (bài 4.9)</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Các NFR thường kéo nhau theo hướng ngược lại. Muốn nhanh hơn thì đọc từ cache gần người dùng, nhưng dữ liệu có thể cũ (latency đối nghịch consistency). Muốn sẵn sàng hơn thì chạy nhiều bản ở nhiều nơi, nhưng tốn tiền hơn (availability đối nghịch cost). Không thể tối đa mọi thứ, nên phải hỏi rõ yêu cầu nào quan trọng nhất.</p>
 
-        <h3>Bảng availability — học thuộc</h3>
+        <h3>Availability tính bằng "số 9"</h3>
+        <p>Availability là tỉ lệ thời gian hệ thống hoạt động bình thường. Người ta hay gọi theo số chữ số 9: 99,9% là "three nines" (ba số 9), 99,99% là "four nines". Mỗi số 9 thêm vào giảm thời gian được phép ngừng đi 10 lần, nhưng chi phí và độ phức tạp tăng lên rất nhiều.</p>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">text</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code>Availability   Downtime/năm       Downtime/tháng     Ghi chú&#10;─────────────────────────────────────────────────────────────────&#10;99%            3,65 ngày          7,2 giờ            Không chấp nhận được cho prod&#10;99,9%          8,77 giờ           43,8 phút          "three nines" — mức tối thiểu&#10;99,99%         52,6 phút          4,38 phút          "four nines" — cần multi-AZ&#10;99,999%        5,26 phút          26,3 giây          "five nines" — cần multi-region&#10;99,9999%       31,6 giây          2,63 giây          Gần như chỉ hệ thống viễn thông&#10;&#10;<span class="c-com"># Công thức: downtime = (1 - availability) × 365 × 24 × 60 phút</span>&#10;<span class="c-com"># 99,9% → 0,001 × 525600 = 525,6 phút/năm = 8,76 giờ</span>&#10;&#10;<span class="c-com"># Availability của chuỗi phụ thuộc (nối tiếp)</span>&#10;A_total = A1 × A2 × A3&#10;<span class="c-out"># 3 service, mỗi cái 99,9% → 0,999³ = 99,7% (tệ hơn từng cái!)</span>&#10;&#10;<span class="c-com"># Availability khi có redundancy song song</span>&#10;A_total = 1 - (1 - A)^n&#10;<span class="c-out"># 2 instance, mỗi cái 99,9% → 1 - 0,001² = 99,9999%</span></code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Bảng thời gian ngừng được phép</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>Availability   Ngừng tối đa/năm   Ngừng tối đa/tháng   Thường thấy ở đâu&#10;──────────────────────────────────────────────────────────────────────────────&#10;99%            3,65 ngày          7,2 giờ              Công cụ nội bộ, hệ thống thử nghiệm&#10;99,9%          8,77 giờ           43,8 phút            Nhiều dịch vụ web thông thường&#10;99,99%         52,6 phút          4,38 phút            Cần dự phòng ở nhiều data center, failover tự động&#10;99,999%        5,26 phút          26,3 giây            Rất đắt: thanh toán, viễn thông, hạ tầng cloud lõi&#10;&#10;<span class="c-com"># Công thức: thời gian ngừng = (1 - availability) × thời gian</span>&#10;<span class="c-com"># 99,9% trong một năm: 0,001 × 365 × 24 giờ ≈ 8,76 giờ</span></code></pre>
         </div>
+
+        <h3>Ghép nhiều thành phần lại thì sao?</h3>
+        <p>Một request thường phải đi qua nhiều thành phần. Có hai cách ghép, cho kết quả ngược nhau:</p>
+        <ul class="list-bullet">
+          <li><strong>Nối tiếp</strong>: request cần <em>tất cả</em> các thành phần cùng chạy, chỉ một cái hỏng là request lỗi. Availability tổng là <strong>tích</strong> các availability, nên luôn <strong>thấp hơn</strong> từng thành phần.</li>
+          <li><strong>Song song</strong> (dự phòng): có nhiều bản giống nhau, chỉ cần <em>một</em> bản còn sống là được. Availability tổng <strong>cao hơn</strong> từng bản.</li>
+        </ul>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Tính availability khi ghép</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com"># Nối tiếp: web server → service A → database, mỗi cái 99,9%</span>&#10;A_tổng = 0,999 × 0,999 × 0,999 ≈ 0,997&#10;<span class="c-out">→ 99,7%, thấp hơn từng thành phần (ngừng khoảng 26 giờ/năm thay vì 8,8 giờ)</span>&#10;&#10;<span class="c-com"># Song song: 2 web server giống nhau, mỗi cái 99,9%</span>&#10;<span class="c-com"># Chỉ lỗi khi CẢ HAI cùng hỏng: xác suất 0,001 × 0,001</span>&#10;A_tổng = 1 - 0,001² = 0,999999&#10;<span class="c-out">→ 99,9999% trên lý thuyết</span></code></pre>
+        </div>
+        <p>Con số song song ở trên chỉ đúng khi hai bản hỏng <em>độc lập</em> với nhau. Thực tế chúng thường hỏng cùng lúc: cùng chạy một phiên bản code có bug, cùng nằm trong một data center bị mất điện, cùng phụ thuộc một database. Vì vậy availability thật thấp hơn lý thuyết nhiều, và người ta đặt các bản dự phòng ở những nơi khác nhau để giảm rủi ro hỏng chung.</p>
 
         <div class="callout callout-danger">
           <div class="callout-ico">✕</div>
           <div class="callout-body">
             <div class="callout-title">Sự thật phũ phàng về "five nines"</div>
-            <p>Nếu hệ thống của bạn gọi 3 service khác nhau, mỗi service 99,99%, thì availability tổng chỉ còn <strong>99,97%</strong> — thấp hơn cả "four nines". Đây là lý do hệ thống microservices cần <span class="kw">graceful degradation</span>: khi một service chết, ứng dụng vẫn phải chạy được ở chế độ giảm chức năng.</p>
+            <p>Nếu hệ thống của bạn phải gọi 3 service khác, mỗi service đạt 99,99%, thì availability tổng chỉ còn khoảng <strong>99,97%</strong>, thấp hơn cả "four nines". Hệ thống càng nhiều service phụ thuộc nhau thì càng dễ lỗi. Đây là lý do cần <span class="kw">graceful degradation</span> (xuống cấp nhẹ nhàng): khi một service phụ chết, ứng dụng vẫn chạy với ít tính năng hơn thay vì sập hoàn toàn. Ví dụ service gợi ý sản phẩm hỏng thì trang vẫn hiện sản phẩm, chỉ thiếu mục "có thể bạn thích".</p>
           </div>
         </div>
 
-        <h3>SLA vs SLO vs SLI</h3>
+        <h3>SLI, SLO và SLA</h3>
+        <p>Ba thuật ngữ này hay đi cùng nhau khi nói về availability và latency:</p>
         <ul class="list-bullet">
-          <li><span class="kw">SLI</span> (Indicator) — con số đo được: 99,95% request thành công trong 28 ngày.</li>
-          <li><span class="kw">SLO</span> (Objective) — mục tiêu nội bộ: đạt 99,95% availability. Đặt cao hơn SLA.</li>
-          <li><span class="kw">SLA</span> (Agreement) — cam kết với khách hàng, có phạt tiền: 99,9%. Đặt thấp hơn SLO một chút để có buffer.</li>
+          <li><span class="kw">SLI</span> (Service Level Indicator, chỉ số): con số <strong>đo được thực tế</strong>. Ví dụ: "trong 30 ngày qua, 99,97% request trả về thành công".</li>
+          <li><span class="kw">SLO</span> (Service Level Objective, mục tiêu): mức đội kỹ thuật <strong>tự đặt ra</strong> cho SLI. Ví dụ: "ít nhất 99,95% request thành công mỗi 30 ngày".</li>
+          <li><span class="kw">SLA</span> (Service Level Agreement, cam kết): lời hứa <strong>trong hợp đồng với khách hàng</strong>, vi phạm thì phải bồi thường. Ví dụ: "dưới 99,9% thì hoàn 10% phí tháng đó".</li>
         </ul>
-        <p>Thứ tự đúng: <strong>SLI &lt; SLO &lt; SLA</strong> (về độ nghiêm ngặt: SLO nghiêm hơn SLA). Nếu SLA = 99,9% thì SLO nên là 99,95% để có "error budget" đệm và không vi phạm hợp đồng.</p>
+        <p>SLO luôn đặt <strong>chặt hơn</strong> SLA (99,95% so với 99,9%) để có khoảng đệm: khi SLI tụt xuống dưới SLO, đội kỹ thuật đã được cảnh báo và sửa kịp trước khi vi phạm hợp đồng.</p>
+        <p>Phần chênh giữa 100% và SLO gọi là <span class="kw">error budget</span> (ngân sách lỗi). SLO 99,95% trong 30 ngày nghĩa là được phép lỗi 0,05% request, hay khoảng 21 phút ngừng hoàn toàn. Còn ngân sách thì đội được thoải mái phát hành tính năng mới. Hết ngân sách thì tạm dừng phát hành, tập trung làm hệ thống ổn định. Bài 6.4 sẽ nói kỹ cách vận hành theo error budget.</p>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Functional requirements: hệ thống làm gì. NFR: làm tốt đến mức nào. NFR quyết định kiến trúc.</li>
+              <li>Mỗi số 9 thêm vào giảm thời gian ngừng 10 lần: 99,9% ≈ 8,8 giờ/năm, 99,99% ≈ 53 phút/năm.</li>
+              <li>Nối tiếp nhiều thành phần làm availability giảm; chạy song song nhiều bản làm nó tăng, nếu các bản không hỏng cùng lúc.</li>
+              <li>SLI là con số đo được, SLO là mục tiêu nội bộ, SLA là cam kết với khách hàng. SLO chặt hơn SLA.</li>
+            </ul>
+          </div>
+        </div>

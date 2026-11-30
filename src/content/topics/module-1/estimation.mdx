@@ -1,47 +1,94 @@
 ---
 title: "Back-of-envelope estimation — kỹ năng bắt buộc"
-description: "Ước lượng là kỹ năng phân biệt người biết thiết kế với người chỉ đọc blog. Bạn không cần kết quả đúng — bạn cần quá trình hợp lý và các con số không điên rồ."
+description: "Trước khi chọn kiến trúc, bạn cần biết quy mô: mỗi giây có bao nhiêu request, cần lưu bao nhiêu dữ liệu. Ước lượng nhanh không cần ra số chính xác, chỉ cần đúng cỡ để biết thiết kế có chịu nổi hay không."
 module: 1
 order: 3
 num: "1.3"
 sectionId: "estimation"
 ---
-<p>Ước lượng là kỹ năng phân biệt người biết thiết kế với người chỉ đọc blog. Bạn không cần kết quả đúng — bạn cần <span class="kw">quá trình hợp lý</span> và các con số không điên rồ.</p>
+<p><span class="kw">Back-of-envelope estimation</span> (ước lượng "trên mặt sau phong bì") là tính nhanh vài con số bằng phép tính đơn giản để biết quy mô của hệ thống. Ví dụ: 10 triệu người dùng mỗi ngày thì mỗi giây có khoảng bao nhiêu request? Lưu ảnh trong 5 năm cần bao nhiêu ổ đĩa?</p>
+        <p>Bạn không cần kết quả chính xác. Bạn cần <span class="kw">đúng cỡ</span> (đúng bậc độ lớn): biết hệ thống phải chịu khoảng 1.000 hay 1.000.000 request mỗi giây, vì hai con số này dẫn tới hai kiến trúc khác hẳn nhau. Ra 12.000 thay vì 10.000 thì không sao. Ra 10.000.000 thay vì 10.000 thì thiết kế sai hoàn toàn.</p>
 
-        <h3>Bộ số phải thuộc</h3>
+        <h3>Vài thuật ngữ</h3>
+        <ul class="list-bullet">
+          <li><span class="kw">QPS</span> (Queries Per Second): số request hệ thống nhận mỗi giây. Có nơi gọi là RPS (Requests Per Second).</li>
+          <li><span class="kw">DAU</span> / <span class="kw">MAU</span>: số người dùng hoạt động mỗi ngày / mỗi tháng.</li>
+          <li><strong>Peak</strong> (giờ cao điểm): traffic không đều trong ngày. Buổi tối có thể đông gấp 2–3 lần trung bình, và hệ thống phải chịu được lúc đông nhất.</li>
+        </ul>
+
+        <h3>Bộ số nên thuộc</h3>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">text</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com"># --- Đơn vị ---</span>&#10;1 KB = 10³ bytes    1 MB = 10⁶    1 GB = 10⁹    1 TB = 10¹²    1 PB = 10¹⁵&#10;1 ngày = 86.400 giây ≈ 10⁵ giây   <span class="c-com">← số này dùng nhiều nhất</span>&#10;1 tháng ≈ 2,5 triệu giây          1 năm ≈ 31,5 triệu giây&#10;&#10;<span class="c-com"># --- Latency numbers (Jeff Dean, cập nhật 2020) ---</span>&#10;L1 cache                  0,5 ns&#10;Branch mispredict           5 ns&#10;L2 cache                    7 ns&#10;Mutex lock/unlock          25 ns&#10;Main memory (RAM)         100 ns      <span class="c-com">← 100ns là mốc quan trọng</span>&#10;Compress 1KB (Zippy)       3 µs&#10;Send 1KB qua 1 Gbps       10 µs&#10;Read 4KB random từ SSD   150 µs&#10;Read 1MB tuần tự từ RAM  250 µs&#10;Round trip trong 1 DC    500 µs       <span class="c-com">← 0,5ms, rất quan trọng</span>&#10;Read 1MB tuần tự từ SSD    1 ms&#10;Disk seek                   10 ms      <span class="c-com">← đắt gấp 20 lần SSD</span>&#10;Read 1MB tuần tự từ đĩa    20 ms&#10;Send packet CA→EU→CA     150 ms      <span class="c-com">← datacenter khác châu lục</span>&#10;&#10;<span class="c-com"># --- Quy tắc ghi nhớ ---</span>&#10;• RAM nhanh hơn SSD ~150×, SSD nhanh hơn HDD ~100×&#10;• Trong cùng DC: 0,5ms. Khác region: 50–150ms. <span class="c-com">→ chênh 100–300×</span>&#10;• Một server commodity: ~10K QPS cho read đơn giản, ~1–2K QPS cho write có transaction&#10;• MySQL/Postgres 1 node: ~5K QPS read, ~2K QPS write (có index tốt)&#10;• Redis 1 node: ~100K QPS&#10;• Kafka 1 partition: ~10MB/s&#10;• 1 core CPU: ~10⁹ phép tính đơn giản/giây</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Đơn vị và thời gian</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>1 KB = 10³ bytes    1 MB = 10⁶    1 GB = 10⁹    1 TB = 10¹²    1 PB = 10¹⁵&#10;<span class="c-com"># (Chính xác thì 1 KB = 1.024 bytes, nhưng khi ước lượng làm tròn 10³ cho dễ nhân)</span>&#10;&#10;1 ngày  = 86.400 giây ≈ 10⁵ giây      <span class="c-com">← số dùng nhiều nhất</span>&#10;1 tháng ≈ 2,5 triệu giây&#10;1 năm   ≈ 31,5 triệu giây&#10;&#10;<span class="c-com"># Mẹo: 1 triệu request/ngày ≈ 10⁶ / 10⁵ = khoảng 10 request/giây</span></code></pre>
         </div>
 
-        <h3>Công thức ước lượng</h3>
+        <p>Bảng độ trễ dưới đây là bảng kinh điển do Jeff Dean (Google) phổ biến từ khoảng năm 2010. Phần cứng ngày nay nhanh hơn ở nhiều dòng, nhất là SSD, nhưng <strong>tỉ lệ chênh lệch</strong> giữa các loại thao tác vẫn đúng và là thứ đáng nhớ nhất (1&nbsp;ns = một phần tỉ giây, 1&nbsp;µs = 1.000&nbsp;ns, 1&nbsp;ms = 1.000&nbsp;µs):</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Latency numbers</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>Đọc L1 cache của CPU            0,5 ns&#10;Đọc RAM                         100 ns     <span class="c-com">← mốc quan trọng</span>&#10;Nén 1 KB                          3 µs&#10;Gửi 1 KB qua mạng 1 Gbps         10 µs&#10;Đọc ngẫu nhiên 4 KB từ SSD      150 µs&#10;Đọc tuần tự 1 MB từ RAM         250 µs&#10;Một vòng mạng trong 1 data center 500 µs   <span class="c-com">← 0,5 ms</span>&#10;Đọc tuần tự 1 MB từ SSD           1 ms&#10;Một lần seek của ổ HDD           10 ms&#10;Đọc tuần tự 1 MB từ HDD          20 ms&#10;Một vòng mạng Mỹ → châu Âu → Mỹ 150 ms     <span class="c-com">← khác châu lục</span></code></pre>
+        </div>
+        <p>Những điều rút ra từ bảng:</p>
+        <ul class="list-bullet">
+          <li><strong>RAM nhanh hơn ổ đĩa rất nhiều</strong>: đọc ngẫu nhiên từ RAM nhanh hơn SSD khoảng 1.000 lần, SSD nhanh hơn HDD khoảng 60 lần. Đây là lý do cache trong RAM (như Redis) giúp tăng tốc rất mạnh.</li>
+          <li><strong>Đọc tuần tự nhanh hơn đọc ngẫu nhiên</strong>, nhất là với HDD. Nhiều database và hệ thống log được thiết kế để ghi tuần tự vì lý do này.</li>
+          <li><strong>Mạng xa rất đắt</strong>: trong cùng data center mất khoảng 0,5&nbsp;ms, sang châu lục khác mất 100–150&nbsp;ms, chênh vài trăm lần. Vì vậy cần CDN và đặt server gần người dùng.</li>
+        </ul>
+
+        <p>Một server chịu được bao nhiêu request còn tuỳ phần cứng và loại truy vấn, nên các con số dưới đây chỉ là <strong>mốc thận trọng</strong> để ước lượng, không phải giới hạn thật:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Đại lượng</th><th>Công thức</th><th>Ghi chú</th></tr></thead>
+            <thead><tr><th>Thành phần</th><th>Mốc ước lượng (một máy)</th></tr></thead>
             <tbody>
-              <tr><td>QPS trung bình</td><td><code>(DAU × actions/day) / 86400</code></td><td>Luôn làm tròn 86400 → 10⁵</td></tr>
-              <tr><td>QPS đỉnh</td><td><code>QPS × 2..3</code></td><td>Thiết kế theo con số này</td></tr>
-              <tr><td>Storage</td><td><code>records/day × size × retention_days</code></td><td>Cộng thêm index ~30%</td></tr>
-              <tr><td>Bandwidth</td><td><code>QPS × avg_payload_size × 8</code></td><td>bit/s, chia 10⁹ ra Gbps</td></tr>
-              <tr><td>Cache size</td><td><code>hot_data × 20%</code> (Pareto)</td><td>80% traffic vào 20% data</td></tr>
-              <tr><td>Số server</td><td><code>peak_QPS / QPS_per_server</code></td><td>Cộng 30–50% headroom</td></tr>
-              <tr><td>Concurrent connections</td><td><code>QPS × avg_latency_s</code> (Little's Law)</td><td>Ví dụ 10K QPS × 0,1s = 1000</td></tr>
+              <tr><td>Web server xử lý request đơn giản</td><td>Khoảng 1.000–10.000 QPS</td></tr>
+              <tr><td>PostgreSQL / MySQL</td><td>Vài nghìn đến hàng chục nghìn QPS đọc theo index; ghi có transaction thấp hơn, cỡ vài nghìn QPS</td></tr>
+              <tr><td>Redis</td><td>Khoảng 100.000 QPS</td></tr>
+              <tr><td>Kafka</td><td>Khoảng 10 MB/s cho mỗi partition (mốc lập kế hoạch phổ biến)</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Ví dụ đầy đủ: Twitter</h3>
-        <p>Alex Xu dùng bài này trong Chương 2. Giả định: 300 triệu MAU, 50% dùng hằng ngày, 2 tweet/ngày, 10% tweet có media, lưu 5 năm.</p>
+        <h3>Các công thức hay dùng</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Đại lượng</th><th>Công thức</th><th>Ghi chú</th></tr></thead>
+            <tbody>
+              <tr><td>QPS trung bình</td><td><code>DAU × số thao tác mỗi người mỗi ngày / 86.400</code></td><td>Làm tròn 86.400 thành 10⁵</td></tr>
+              <tr><td>QPS cao điểm</td><td><code>QPS trung bình × 2 (hoặc 3)</code></td><td>Thiết kế theo con số này</td></tr>
+              <tr><td>Dung lượng lưu trữ</td><td><code>số bản ghi mỗi ngày × kích thước mỗi bản ghi × số ngày lưu</code></td><td>Nhân thêm số bản sao (thường là 3), cộng thêm phần cho index</td></tr>
+              <tr><td>Băng thông</td><td><code>QPS × kích thước mỗi response</code></td><td>Ra byte/giây; nhân 8 để ra bit/giây</td></tr>
+              <tr><td>Bộ nhớ cache</td><td><code>20% × lượng dữ liệu được đọc mỗi ngày</code></td><td>Quy tắc 80/20: khoảng 80% lượt đọc rơi vào 20% dữ liệu "nóng"</td></tr>
+              <tr><td>Số server</td><td><code>QPS cao điểm / QPS mỗi server chịu được</code></td><td>Cộng thêm 30–50% dự phòng</td></tr>
+              <tr><td>Số request đang xử lý cùng lúc</td><td><code>QPS × thời gian xử lý mỗi request (giây)</code></td><td>Định luật Little. Ví dụ 10.000 QPS × 0,1 s = 1.000 request đồng thời</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Ví dụ đầy đủ: một mạng xã hội kiểu Twitter</h3>
+        <p>Ví dụ này lấy từ chương 2 sách của Alex Xu. Giả định: 300 triệu MAU, 50% trong số đó dùng mỗi ngày, mỗi người đăng trung bình 2 bài mỗi ngày, 10% số bài có ảnh hoặc video (trung bình 1 MB), dữ liệu lưu 5 năm. Thêm một giả định cho phần đọc: mỗi người mở bảng tin (timeline) 10 lần mỗi ngày.</p>
 
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">text</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">### Bước 1: QPS</span>&#10;DAU            = 300M × 50% = 150M&#10;Tweet QPS      = 150M × 2 / 86.400 ≈ 3.500 QPS    <span class="c-com">(write)</span>&#10;Peak QPS       = 3.500 × 2 = 7.000 QPS&#10;<span class="c-out">→ Cần ~10 server cho write tier (mỗi server 1K QPS)</span>&#10;&#10;<span class="c-com">### Bước 2: Storage media</span>&#10;Media/ngày     = 150M × 2 × 10% × 1MB = 30 TB/ngày&#10;5 năm          = 30 TB × 365 × 5 ≈ 55 PB&#10;<span class="c-out">→ Phải dùng object storage (S3) + CDN, KHÔNG dùng DB</span>&#10;&#10;<span class="c-com">### Bước 3: Text storage</span>&#10;Text/tweet     = 64 (id) + 140 (text) ≈ 300 bytes&#10;Text/ngày      = 300M tweets × 300B ≈ 90 GB/ngày&#10;5 năm          = 90 GB × 365 × 5 ≈ 164 TB&#10;<span class="c-out">→ Vừa với cluster DB có sharding</span>&#10;&#10;<span class="c-com">### Bước 4: Cache</span>&#10;Hot tweets     = 20% × 300M/ngày × 300B ≈ 18 GB&#10;<span class="c-out">→ 1–2 Redis node 32GB là đủ cho hot cache</span>&#10;&#10;<span class="c-com">### Bước 5: Kết luận thiết kế</span>&#10;• Feed read: hàng chục nghìn QPS → CDN + cache là bắt buộc&#10;• Media: S3 + CloudFront, signed URL&#10;• Tweet metadata: sharded MySQL/Cassandra theo user_id&#10;• Fanout: hybrid push/pull cho user có nhiều follower</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Ước lượng từng bước</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">### Bước 1: Số request ghi (đăng bài)</span>&#10;DAU             = 300 triệu × 50% = 150 triệu&#10;QPS ghi         = 150 triệu × 2 / 86.400 ≈ 3.500&#10;QPS ghi cao điểm ≈ 3.500 × 2 = 7.000&#10;&#10;<span class="c-com">### Bước 2: Số request đọc (xem bảng tin)</span>&#10;QPS đọc         = 150 triệu × 10 / 86.400 ≈ 17.000&#10;QPS đọc cao điểm ≈ 35.000&#10;<span class="c-out">→ Đọc gấp khoảng 5 lần ghi. Mỗi lần xem bảng tin lại cần lấy hàng chục bài,</span>&#10;<span class="c-out">  nên phải có cache, không thể lần nào cũng hỏi database.</span>&#10;&#10;<span class="c-com">### Bước 3: Dung lượng ảnh và video</span>&#10;Mỗi ngày        = 150 triệu × 2 × 10% × 1 MB = 30 TB&#10;5 năm           = 30 TB × 365 × 5 ≈ 55 PB&#10;<span class="c-out">→ Quá lớn cho database. Lưu file vào object storage (như Amazon S3)</span>&#10;<span class="c-out">  và phát qua CDN, database chỉ lưu đường dẫn tới file.</span>&#10;&#10;<span class="c-com">### Bước 4: Dung lượng phần chữ</span>&#10;Mỗi bài         ≈ 64 byte (id) + 140 byte (nội dung) + thông tin khác ≈ 300 byte&#10;Mỗi ngày        = 300 triệu bài × 300 byte ≈ 90 GB&#10;5 năm           = 90 GB × 365 × 5 ≈ 164 TB  (nhân 3 bản sao ≈ 500 TB)&#10;<span class="c-out">→ Không vừa một máy, cần chia dữ liệu ra nhiều database (sharding, bài 3.5)</span>&#10;&#10;<span class="c-com">### Bước 5: Cache</span>&#10;Cache 20% dữ liệu chữ của một ngày = 20% × 90 GB ≈ 18 GB&#10;<span class="c-out">→ Vừa trong RAM của một vài máy Redis</span></code></pre>
+        </div>
+        <p>Chỉ với vài phép nhân, bạn đã biết được những quyết định lớn: cần cache cho phần đọc, ảnh và video phải nằm ở object storage và CDN, dữ liệu chữ phải chia ra nhiều máy. Cách phân phối bài viết vào bảng tin của từng người là một bài toán riêng, xem ở bài 5.4.</p>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Mẹo tính nhanh</div>
+            <p>Dùng <strong>lũy thừa của 10</strong> thay cho số chính xác: 86.400 ≈ 10⁵, 150 triệu ≈ 1,5 × 10⁸. Nhân chia lũy thừa thì chỉ cần cộng trừ số mũ: 1,5 × 10⁸ × 2 / 10⁵ = 3 × 10³ = 3.000 QPS. Kết quả lệch khoảng 15% so với số chính xác (3.500), hoàn toàn chấp nhận được. Khi trình bày, hãy nói to từng bước tính để người nghe theo kịp và sửa giả định nếu cần.</p>
+          </div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Kỹ thuật ước lượng nhanh</div>
-            <p>Dùng <strong>lũy thừa 10</strong> thay vì số chính xác. 86.400 ≈ 10⁵. 300 triệu ≈ 3×10⁸. Nhân chia lũy thừa dễ hơn nhiều và sai số chỉ 15% — hoàn toàn chấp nhận được. Nếu bạn ra "10⁹ QPS" thay vì "10⁴ QPS" thì thiết kế sẽ sai hoàn toàn, còn 10⁴ vs 1,2×10⁴ thì không sao.</p>
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Ước lượng để biết đúng cỡ (1.000 hay 1.000.000), không cần số chính xác.</li>
+              <li>1 ngày ≈ 10⁵ giây, nên 1 triệu request/ngày ≈ 10 QPS. Thiết kế theo QPS cao điểm, khoảng 2–3 lần trung bình.</li>
+              <li>RAM nhanh hơn SSD cỡ nghìn lần; gọi mạng sang châu lục khác chậm hơn trong data center vài trăm lần.</li>
+              <li>Ước lượng xong phải rút ra quyết định: cần cache không, cần chia dữ liệu không, file lớn để ở đâu.</li>
+            </ul>
           </div>
         </div>

@@ -1,12 +1,13 @@
 ---
 title: "Khung 4 bước trả lời mọi bài toán thiết kế"
-description: "Alex Xu mô tả khung 4 bước trong System Design Interview. Điều quan trọng nhất không phải là thiết kế cuối cùng mà là quá trình bạn đi đến đó — người phỏng vấn chấm cách bạn suy nghĩ."
+description: "Đề bài thiết kế hệ thống thường rất mơ hồ, ví dụ \"thiết kế Facebook\". Khung 4 bước giúp bạn đi từ đề bài mơ hồ tới một thiết kế có lý do rõ ràng, và cho người khác thấy cách bạn suy nghĩ."
 module: 1
 order: 1
 num: "1.1"
 sectionId: "framework"
 ---
-<p>Alex Xu mô tả khung 4 bước trong <em>System Design Interview</em>. Điều quan trọng nhất không phải là thiết kế cuối cùng mà là <span class="kw">quá trình</span> bạn đi đến đó — người phỏng vấn chấm cách bạn suy nghĩ.</p>
+<p>Đề bài thiết kế hệ thống thường chỉ có một câu, ví dụ "thiết kế Facebook" hay "thiết kế một dịch vụ rút gọn link". Không ai xây nổi cả Facebook trong 45 phút, và cũng không có một đáp án đúng duy nhất. Thứ người phỏng vấn (hoặc đồng nghiệp đọc bản thiết kế của bạn) muốn thấy là <span class="kw">quá trình suy nghĩ</span>: bạn hỏi gì, chọn gì, và vì sao chọn như vậy.</p>
+        <p>Alex Xu, trong cuốn <em>System Design Interview</em>, đề xuất một khung 4 bước để đi từ đề bài mơ hồ tới một thiết kế hợp lý. Khung này không chỉ dùng để phỏng vấn: khi viết tài liệu thiết kế (design doc) ở công ty, bạn cũng đi qua đúng các bước này.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 720 300" role="img" aria-label="Khung 4 bước thiết kế hệ thống">
@@ -15,25 +16,25 @@ sectionId: "framework"
               <rect x="20" y="40" width="150" height="86" rx="10" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
               <text x="95" y="64" text-anchor="middle" fill="#151515">BƯỚC 1</text>
               <text x="95" y="84" text-anchor="middle" fill="#151515" font-size="11">Hiểu bài toán</text>
-              <text x="95" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">clarify + scope</text>
+              <text x="95" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">hỏi rõ yêu cầu</text>
               <text x="95" y="116" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">5–10 phút</text>
 
               <rect x="196" y="40" width="150" height="86" rx="10" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
               <text x="271" y="64" text-anchor="middle" fill="#151515">BƯỚC 2</text>
               <text x="271" y="84" text-anchor="middle" fill="#151515" font-size="11">Thiết kế tổng thể</text>
-              <text x="271" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">components + data flow</text>
+              <text x="271" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">vẽ các khối chính</text>
               <text x="271" y="116" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">10–15 phút</text>
 
               <rect x="372" y="40" width="150" height="86" rx="10" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
               <text x="447" y="64" text-anchor="middle" fill="#151515">BƯỚC 3</text>
               <text x="447" y="84" text-anchor="middle" fill="#151515" font-size="11">Đào sâu</text>
-              <text x="447" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">bottleneck, scaling</text>
+              <text x="447" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">chọn 1–2 phần khó</text>
               <text x="447" y="116" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">10–15 phút</text>
 
               <rect x="548" y="40" width="150" height="86" rx="10" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
               <text x="623" y="64" text-anchor="middle" fill="#151515">BƯỚC 4</text>
               <text x="623" y="84" text-anchor="middle" fill="#151515" font-size="11">Kết thúc</text>
-              <text x="623" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">trade-off + mở rộng</text>
+              <text x="623" y="100" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">tổng kết, điểm yếu</text>
               <text x="623" y="116" text-anchor="middle" fill="#505a68" font-size="9.5" font-weight="600">5 phút</text>
             </g>
             <g stroke="#151515" stroke-width="2" marker-end="url(#m1a)">
@@ -43,36 +44,80 @@ sectionId: "framework"
             </g>
 
             <rect x="20" y="160" width="678" height="112" rx="10" fill="#f8fafc" stroke="#151515" stroke-width="2" stroke-dasharray="5 4"/>
-            <text x="36" y="184" font-size="11" font-weight="800" fill="#151515">Hai vòng lặp chạy xuyên suốt:</text>
-            <text x="36" y="208" font-size="10.5" font-weight="600" fill="#505a68">① Hỏi &amp; xác nhận — mỗi bước đều phải "chốt" với interviewer trước khi đi tiếp (get buy-in)</text>
-            <text x="36" y="230" font-size="10.5" font-weight="600" fill="#505a68">② Ước lượng — dùng back-of-envelope để kiểm tra thiết kế có chịu được quy mô không</text>
-            <text x="36" y="252" font-size="10.5" font-weight="600" fill="#505a68">Sai lầm phổ biến: nhảy ngay vào vẽ kiến trúc mà chưa biết cần phục vụ bao nhiêu user</text>
+            <text x="36" y="184" font-size="11" font-weight="800" fill="#151515">Hai việc làm xuyên suốt cả 4 bước:</text>
+            <text x="36" y="208" font-size="10.5" font-weight="600" fill="#505a68">① Hỏi và xác nhận: xong mỗi bước, hỏi người phỏng vấn "như vậy đã ổn chưa?" rồi mới đi tiếp</text>
+            <text x="36" y="230" font-size="10.5" font-weight="600" fill="#505a68">② Ước lượng: tính nhanh vài con số (bài 1.3) để kiểm tra thiết kế có chịu nổi lượng người dùng không</text>
+            <text x="36" y="252" font-size="10.5" font-weight="600" fill="#505a68">Sai lầm phổ biến: vẽ kiến trúc ngay khi chưa biết hệ thống phục vụ bao nhiêu người, làm những gì</text>
           </svg>
-          <div class="diagram-cap">Hình 1.1 — Khung 4 bước. Tổng 30–45 phút cho một buổi phỏng vấn.</div>
+          <div class="diagram-cap">Hình 1.1 — Khung 4 bước, tổng cộng khoảng 30–45 phút trong một buổi phỏng vấn. Thời gian ghi trong từng bước chỉ là gợi ý.</div>
         </div>
 
-        <h3>Bước 1 — Hiểu bài toán (đừng đoán)</h3>
-        <p>Bài toán phỏng vấn luôn mơ hồ có chủ đích. Bạn phải hỏi để thu hẹp phạm vi. Danh sách câu hỏi Alex Xu gợi ý:</p>
+        <h3>Bước 1: Hiểu bài toán, đừng đoán</h3>
+        <p>Đề bài mơ hồ là có chủ đích: người ra đề muốn xem bạn có biết hỏi để làm rõ hay không. Nếu bạn lao vào vẽ ngay, rất có thể bạn sẽ giải sai bài toán. Những câu nên hỏi:</p>
         <ul class="list-bullet">
-          <li>Tính năng <strong>cụ thể</strong> nào cần xây? (không phải "một mạng xã hội" mà là "đăng bài + xem feed")</li>
-          <li>Bao nhiêu user? Quy mô tăng thế nào sau 3 / 6 / 12 tháng?</li>
-          <li>Nền tảng nào: mobile, web, hay cả hai?</li>
-          <li>Có thể dùng hạ tầng/ dịch vụ có sẵn để đơn giản hoá không?</li>
+          <li><strong>Cần làm những tính năng nào?</strong> Không phải "một mạng xã hội" chung chung, mà là "đăng bài và xem bảng tin (feed)". Thu hẹp còn 2–3 tính năng chính.</li>
+          <li><strong>Có bao nhiêu người dùng?</strong> Thường hỏi theo <span class="kw">DAU</span> (Daily Active Users, số người dùng hoạt động mỗi ngày). Sau 6 tháng hay 1 năm con số này tăng tới đâu?</li>
+          <li><strong>Đọc nhiều hay ghi nhiều?</strong> Với mạng xã hội, số lần xem bài thường gấp hàng trăm lần số lần đăng bài (tỉ lệ đọc/ghi 100:1). Điều này quyết định bạn tối ưu phần nào.</li>
+          <li><strong>Chạy trên nền tảng nào?</strong> Ứng dụng di động, web, hay cả hai?</li>
+          <li><strong>Có được dùng dịch vụ có sẵn không?</strong> Ví dụ dùng dịch vụ lưu file của AWS hay Google Cloud thay vì tự xây.</li>
         </ul>
+        <p>Ngoài tính năng (functional requirements), hãy hỏi cả các yêu cầu về chất lượng như tốc độ, độ sẵn sàng, mức độ chấp nhận dữ liệu cũ. Đây là non-functional requirements, chủ đề của bài 1.2.</p>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Nếu interviewer nói "cứ giả định đi"</div>
-            <p>Hãy <strong>viết giả định ra giấy/whiteboard</strong>. Ví dụ: "Giả định 10 triệu DAU, tỉ lệ đọc/ghi 100:1, dữ liệu lưu 5 năm." Điều này cho phép bạn quay lại kiểm tra sau, và cho interviewer thấy bạn có kỷ luật.</p>
+            <div class="callout-title">Nếu người phỏng vấn nói "cứ tự giả định đi"</div>
+            <p>Hãy <strong>viết các giả định ra bảng</strong>, ví dụ: "Giả định 10 triệu DAU, tỉ lệ đọc/ghi 100:1, dữ liệu lưu 5 năm." Bạn sẽ dùng lại các con số này ở các bước sau, người phỏng vấn có thể sửa ngay nếu họ nghĩ khác, và bạn thể hiện được cách làm việc có hệ thống.</p>
           </div>
         </div>
 
-        <h3>Bước 2 — Thiết kế tổng thể và lấy đồng thuận</h3>
-        <p>Vẽ sơ đồ khối: client (mobile/web) → API → web servers → data stores → cache → CDN → message queue. Đừng đi vào chi tiết implementation. <strong>Hỏi ý kiến interviewer</strong>: "Phần này em định dùng cache-aside, anh/chị thấy hợp lý không?" — đây là điểm cộng, không phải điểm trừ.</p>
+        <h3>Bước 2: Thiết kế tổng thể và xin ý kiến</h3>
+        <p>Vẽ sơ đồ các khối chính và đường đi của dữ liệu giữa chúng. Ở bước này chưa cần chi tiết, chỉ cần trả lời: một request đi từ người dùng qua những đâu? Một sơ đồ điển hình:</p>
+        <ul class="list-bullet">
+          <li><strong>Client</strong> (app di động hoặc trình duyệt) gửi request.</li>
+          <li><strong>CDN</strong> trả ngay các file tĩnh như ảnh, CSS, JavaScript (bài 0.3).</li>
+          <li><strong>Load balancer</strong> chia request cho nhiều <strong>web server</strong> chạy code ứng dụng.</li>
+          <li>Web server đọc ghi <strong>database</strong>, và đọc trước từ <strong>cache</strong> (bộ nhớ đệm, thường là Redis) để khỏi hỏi database mỗi lần.</li>
+          <li>Những việc chậm và không cần làm ngay (gửi email, xử lý ảnh) được đẩy vào <strong>message queue</strong> (hàng đợi) để các worker xử lý sau.</li>
+        </ul>
+        <p>Bạn chưa cần biết hết các khối này. Module 2 sẽ đi qua từng cái. Điều quan trọng ở bước 2 là <strong>hỏi ý kiến người phỏng vấn</strong> trong lúc vẽ: "Em định đặt cache trước database cho phần đọc bài viết, anh chị thấy hợp lý không?" Hỏi như vậy là điểm cộng: bạn đang làm việc cùng họ như với một đồng nghiệp, và họ có thể kéo bạn lại nếu bạn đi lạc hướng.</p>
+        <p>Đây cũng là lúc dùng các con số đã ước lượng (bài 1.3) để kiểm tra nhanh: 10 triệu DAU thì mỗi giây có khoảng bao nhiêu request? Một database có chịu nổi không?</p>
 
-        <h3>Bước 3 — Đào sâu</h3>
-        <p>Chọn 1–2 thành phần quan trọng nhất và đi sâu: thiết kế schema, chọn shard key, xử lý race condition, tính toán capacity. Người phỏng vấn thường gợi ý: "Hãy nói kỹ hơn về phần X".</p>
+        <h3>Bước 3: Đào sâu</h3>
+        <p>Không thể nói kỹ mọi thứ trong vài chục phút, nên hãy chọn 1–2 thành phần quan trọng hoặc khó nhất để đi sâu. Thường người phỏng vấn sẽ gợi ý: "Nói kỹ hơn về phần X." Một vài hướng đào sâu hay gặp:</p>
+        <ul class="list-bullet">
+          <li>Thiết kế bảng dữ liệu (schema) và các index cần có.</li>
+          <li>Khi một database không đủ chứa, chia dữ liệu ra nhiều máy theo tiêu chí nào (chọn <em>shard key</em>, bài 3.5).</li>
+          <li>Xử lý trường hợp hai request cùng sửa một dữ liệu một lúc (<em>race condition</em>).</li>
+          <li>Tính số server, dung lượng lưu trữ cần thiết.</li>
+        </ul>
 
-        <h3>Bước 4 — Kết thúc</h3>
-        <p>Không phải "xong rồi". Đây là lúc nói về: điểm nghẽn còn lại, single point of failure, cách monitor, và nếu có thêm thời gian sẽ làm gì. Đây là phần nhiều người bỏ qua và mất điểm.</p>
+        <h3>Bước 4: Kết thúc</h3>
+        <p>Đừng chỉ nói "em xong rồi". Hãy dành vài phút nhìn lại thiết kế của chính mình. Nhiều người bỏ qua phần này và mất điểm. Những điều nên nói:</p>
+        <ul class="list-bullet">
+          <li><strong>Điểm nghẽn</strong> (<span class="kw">bottleneck</span>) còn lại: khi lượng người dùng tăng gấp 10, phần nào sẽ quá tải trước?</li>
+          <li><strong>Single point of failure</strong> (SPOF): thành phần nào chỉ có một bản, hỏng là cả hệ thống dừng?</li>
+          <li><strong>Giám sát</strong>: theo dõi những chỉ số nào để biết hệ thống đang khoẻ hay đang lỗi?</li>
+          <li><strong>Nếu có thêm thời gian</strong>, bạn sẽ cải thiện gì? Những đánh đổi (trade-off) bạn đã chấp nhận là gì (bài 1.7)?</li>
+        </ul>
+
+        <div class="callout callout-warn">
+          <div class="callout-ico">!</div>
+          <div class="callout-body">
+            <div class="callout-title">Những sai lầm hay gặp</div>
+            <p>Vẽ kiến trúc ngay khi chưa hỏi yêu cầu. Im lặng suy nghĩ quá lâu, khiến người phỏng vấn không biết bạn đang nghĩ gì. Thêm thật nhiều thành phần "cho xịn" mà không giải thích vì sao cần (over-engineering). Sa vào chi tiết một phần nhỏ ở bước 2 và hết giờ trước khi kịp vẽ xong bức tranh tổng thể.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Bốn bước: hiểu bài toán → thiết kế tổng thể → đào sâu 1–2 phần → tổng kết và nêu điểm yếu.</li>
+              <li>Luôn hỏi trước khi vẽ: tính năng nào, bao nhiêu người dùng, đọc nhiều hay ghi nhiều.</li>
+              <li>Viết giả định ra, nói to suy nghĩ của mình, và xin ý kiến sau mỗi bước.</li>
+              <li>Thiết kế tốt là thiết kế có lý do, không phải thiết kế có nhiều thành phần nhất.</li>
+            </ul>
+          </div>
+        </div>

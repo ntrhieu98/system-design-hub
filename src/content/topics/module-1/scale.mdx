@@ -1,12 +1,12 @@
 ---
 title: "Từ 1 server đến hàng triệu user (Alex Xu Ch.1)"
-description: "Đây là lộ trình mở rộng kinh điển. Mỗi bước giải quyết một giới hạn cụ thể — hiểu tại sao cần bước đó quan trọng hơn thuộc tên."
+description: "Một hệ thống thường bắt đầu từ một server duy nhất, rồi lớn dần khi có thêm người dùng. Mỗi bước mở rộng giải quyết một giới hạn cụ thể. Hiểu vì sao cần bước đó quan trọng hơn thuộc tên."
 module: 1
 order: 4
 num: "1.4"
 sectionId: "scale"
 ---
-<p>Đây là lộ trình mở rộng kinh điển. Mỗi bước giải quyết một giới hạn cụ thể — hiểu <em>tại sao</em> cần bước đó quan trọng hơn thuộc tên.</p>
+<p>Hầu như hệ thống nào cũng bắt đầu nhỏ: một server chạy cả code lẫn database. Khi có thêm người dùng, server đó sẽ quá tải ở một chỗ nào đó, và bạn thêm một thành phần để gỡ đúng chỗ đó. Lặp lại nhiều lần, hệ thống lớn dần thành kiến trúc bạn hay thấy trong các bài thiết kế. Bài này đi qua lộ trình đó theo chương 1 sách của Alex Xu. Với mỗi bước, hãy để ý <em>vấn đề</em> nó giải quyết và <em>cái giá</em> phải trả.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 720 420" role="img" aria-label="Lộ trình mở rộng hệ thống từ một server đến nhiều datacenter">
@@ -14,56 +14,53 @@ sectionId: "scale"
               <marker id="m1b" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#505a68"/></marker>
             </defs>
             <g font-size="10" font-weight="700">
-              
               <rect x="16" y="30" width="150" height="56" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
               <text x="91" y="52" text-anchor="middle" fill="#151515">① 1 Server</text>
-              <text x="91" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">web+db+cache chung</text>
+              <text x="91" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">web + DB chung 1 máy</text>
 
               <rect x="196" y="30" width="150" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
               <text x="271" y="52" text-anchor="middle" fill="#151515">② Tách DB</text>
-              <text x="271" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">web tier / data tier</text>
+              <text x="271" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">DB ra máy riêng</text>
 
               <rect x="376" y="30" width="150" height="56" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
               <text x="451" y="52" text-anchor="middle" fill="#151515">③ Load Balancer</text>
-              <text x="451" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">2+ web server</text>
+              <text x="451" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">chia tải nhiều server</text>
 
               <rect x="556" y="30" width="150" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
               <text x="631" y="52" text-anchor="middle" fill="#151515">④ DB Replication</text>
-              <text x="631" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">master + slaves</text>
+              <text x="631" y="70" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">primary + replica</text>
 
-              
               <rect x="556" y="130" width="150" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
               <text x="631" y="152" text-anchor="middle" fill="#151515">⑤ Cache tier</text>
               <text x="631" y="170" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">Redis/Memcached</text>
 
               <rect x="376" y="130" width="150" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
               <text x="451" y="152" text-anchor="middle" fill="#151515">⑥ CDN</text>
-              <text x="451" y="170" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">static content</text>
+              <text x="451" y="170" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">file tĩnh gần user</text>
 
               <rect x="196" y="130" width="150" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
               <text x="271" y="152" text-anchor="middle" fill="#151515">⑦ Stateless web</text>
-              <text x="271" y="170" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">session → Redis</text>
+              <text x="271" y="170" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">session ra Redis</text>
 
               <rect x="16" y="130" width="150" height="56" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
               <text x="91" y="152" text-anchor="middle" fill="#151515">⑧ Multi-DC</text>
-              <text x="91" y="170" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">GeoDNS</text>
+              <text x="91" y="170" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">nhiều data center</text>
 
-              
               <rect x="16" y="230" width="150" height="56" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
               <text x="91" y="252" text-anchor="middle" fill="#151515">⑨ Message Queue</text>
-              <text x="91" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">decouple + async</text>
+              <text x="91" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">xử lý bất đồng bộ</text>
 
               <rect x="196" y="230" width="150" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
               <text x="271" y="252" text-anchor="middle" fill="#151515">⑩ Logging/Metrics</text>
-              <text x="271" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">observability</text>
+              <text x="271" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">theo dõi hệ thống</text>
 
               <rect x="376" y="230" width="150" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
               <text x="451" y="252" text-anchor="middle" fill="#151515">⑪ Automation</text>
-              <text x="451" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">CI/CD, autoscale</text>
+              <text x="451" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">tự động deploy, scale</text>
 
               <rect x="556" y="230" width="150" height="56" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
               <text x="631" y="252" text-anchor="middle" fill="#151515">⑫ Sharding</text>
-              <text x="631" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">split data</text>
+              <text x="631" y="270" text-anchor="middle" fill="#505a68" font-size="9" font-weight="600">chia dữ liệu</text>
             </g>
             <g stroke="#505a68" stroke-width="1.6" marker-end="url(#m1b)" fill="none">
               <line x1="168" y1="58" x2="192" y2="58"/>
@@ -78,34 +75,56 @@ sectionId: "scale"
               <line x1="350" y1="258" x2="372" y2="258"/>
               <line x1="530" y1="258" x2="552" y2="258"/>
             </g>
-            <text x="360" y="330" text-anchor="middle" font-size="10.5" font-weight="700" fill="#505a68">Mỗi bước giải quyết một giới hạn — không phải "cứ thêm cho đủ bộ"</text>
+            <text x="360" y="330" text-anchor="middle" font-size="10.5" font-weight="700" fill="#505a68">Mỗi bước giải quyết một giới hạn cụ thể, không phải "thêm cho đủ bộ"</text>
             <rect x="16" y="348" width="690" height="58" rx="8" fill="#f8fafc" stroke="#151515" stroke-width="2" stroke-dasharray="5 4"/>
-            <text x="32" y="370" font-size="10" font-weight="700" fill="#151515">Thứ tự thực tế: ② → ③ → ④ → ⑤ → ⑥ → ⑦ là bắt buộc. ⑧ → ⑫ chỉ làm khi thật sự cần.</text>
-            <text x="32" y="390" font-size="10" font-weight="600" fill="#505a68">Vẽ hết 12 bước trong phỏng vấn mà không giải thích lý do = điểm trừ (over-engineering).</text>
+            <text x="32" y="370" font-size="10" font-weight="700" fill="#151515">Không có thứ tự bắt buộc: chỉ thêm một bước khi gặp đúng giới hạn mà bước đó giải quyết.</text>
+            <text x="32" y="390" font-size="10" font-weight="600" fill="#505a68">Ngoại lệ: logging và metrics (⑩) nên có ngay từ đầu, vì không đo thì không biết giới hạn nằm ở đâu.</text>
           </svg>
-          <div class="diagram-cap">Hình 1.2 — 12 bước mở rộng của Alex Xu. Đây cũng là "bộ khung" để trả lời hầu hết bài toán thiết kế.</div>
+          <div class="diagram-cap">Hình 1.2 — Lộ trình mở rộng theo chương 1 sách của Alex Xu. Các khối này cũng là "bộ lắp ghép" cho hầu hết bài toán thiết kế ở các module sau.</div>
         </div>
 
-        <h3>Chi tiết từng bước — khi nào cần và tại sao</h3>
+        <h3>Scale dọc và scale ngang</h3>
+        <p>Khi một server không chịu nổi, có hai cách:</p>
+        <ul class="list-bullet">
+          <li><span class="kw">Scale dọc</span> (vertical scaling, scale up): nâng cấp máy mạnh hơn, thêm CPU, RAM. Đơn giản, không phải sửa code. Nhưng máy mạnh nhất cũng có giới hạn, giá tăng rất nhanh, và vẫn chỉ có một máy: máy hỏng là hệ thống dừng.</li>
+          <li><span class="kw">Scale ngang</span> (horizontal scaling, scale out): thêm nhiều máy cùng làm việc. Gần như không có giới hạn và một máy hỏng thì các máy khác vẫn chạy. Đổi lại, phải chia việc giữa các máy, nên hệ thống phức tạp hơn.</li>
+        </ul>
+        <p>Phần lớn các bước dưới đây là để scale ngang được.</p>
+
+        <h3>Từng bước: vấn đề, giải pháp và cái giá</h3>
         <ol class="list-num">
-          <li><strong>Single server</strong> — web app, DB, cache chung 1 máy. Đủ cho vài nghìn user. Giới hạn: không failover, không scale riêng phần nào.</li>
-          <li><strong>Tách web tier / data tier</strong> — mỗi tier scale độc lập. Đây là bước quan trọng nhất về mặt kiến trúc.</li>
-          <li><strong>Load balancer</strong> — user kết nối tới public IP của LB; web server dùng private IP. Lợi ích: failover (server chết → route sang server khác), thêm server không cần đổi DNS.</li>
-          <li><strong>Database replication</strong> — master nhận write, slave nhận read. Tăng read throughput + có bản sao dự phòng. Vấn đề: <span class="kw">replication lag</span> → đọc có thể thấy dữ liệu cũ.</li>
-          <li><strong>Cache tier</strong> — giảm tải DB, giảm latency. Cần chính sách expiration và chiến lược invalidation.</li>
-          <li><strong>CDN</strong> — nội dung tĩnh (JS/CSS/ảnh/video) đặt gần user. Giảm RTT từ 150ms xuống 5–20ms.</li>
-          <li><strong>Stateless web tier</strong> — chuyển session ra Redis/DB. Đây là <em>điều kiện tiên quyết</em> để autoscale: bất kỳ server nào cũng xử lý được request của bất kỳ user nào.</li>
-          <li><strong>Multi-datacenter</strong> — GeoDNS route user tới DC gần nhất. Phức tạp: đồng bộ dữ liệu giữa các DC, xử lý conflict, traffic failover.</li>
-          <li><strong>Message queue</strong> — decouple producer/consumer, xử lý async, chịu được burst. Producer không cần biết consumer là ai.</li>
-          <li><strong>Logging, metrics, automation</strong> — không có observability thì không biết hệ thống có đang chạy đúng. Metrics + log tập trung + alerting.</li>
-          <li><strong>Database sharding</strong> — khi 1 master không đủ chứa/ghi. Chọn shard key quyết định mọi thứ.</li>
-          <li><strong>Tối ưu tiếp</strong> — tách service, CQRS, event sourcing... chỉ khi cần.</li>
+          <li><strong>Một server.</strong> Code ứng dụng và database chạy chung một máy. Đủ cho giai đoạn đầu, vài nghìn người dùng. Giới hạn: máy hỏng là mất tất cả, và code với database tranh nhau CPU, RAM.</li>
+          <li><strong>Tách database ra máy riêng.</strong> Phần web (tầng xử lý request) và phần dữ liệu giờ có thể nâng cấp riêng: web cần nhiều CPU, database cần nhiều RAM và ổ đĩa nhanh. Đây là bước đầu tiên để mỗi phần lớn lên độc lập.</li>
+          <li><strong>Load balancer và nhiều web server.</strong> <span class="kw">Load balancer</span> (bộ cân bằng tải, bài 2.2) đứng trước, nhận mọi request rồi chia cho nhiều web server phía sau. Người dùng chỉ biết địa chỉ của load balancer, còn các web server nằm trong mạng nội bộ. Một web server hỏng thì load balancer chuyển request sang server khác; cần thêm sức thì chỉ việc thêm server.</li>
+          <li><strong>Nhân bản database.</strong> Database giờ là điểm yếu: chỉ có một máy, và mọi request đều đổ vào nó. Giải pháp là <span class="kw">replication</span> (bài 3.4): một bản chính (<em>primary</em>) nhận mọi thao tác ghi, nhiều bản sao (<em>replica</em>) chép dữ liệu từ bản chính và phục vụ thao tác đọc. Vì đa số ứng dụng đọc nhiều hơn ghi, cách này giảm tải cho bản chính rất nhiều; bản chính hỏng thì có thể nâng một replica lên thay. Cái giá: replica nhận dữ liệu chậm hơn bản chính một chút (<span class="kw">replication lag</span>), nên có lúc đọc thấy dữ liệu cũ. Tài liệu cũ gọi hai vai trò này là master và slave.</li>
+          <li><strong>Cache.</strong> Dữ liệu được đọc nhiều (bài viết nổi bật, thông tin sản phẩm) được giữ trong RAM bằng Redis hoặc Memcached. Đọc từ RAM nhanh hơn database nhiều lần và giảm tải cho database. Cái giá: dữ liệu trong cache có thể cũ, phải quyết định khi nào xoá hoặc cập nhật nó (bài 2.3).</li>
+          <li><strong>CDN.</strong> File tĩnh như ảnh, video, CSS, JavaScript được đặt ở các server CDN khắp thế giới (bài 0.3, 2.6). Người dùng ở xa tải file từ điểm gần nhất, độ trễ giảm từ cỡ 150&nbsp;ms xuống còn 5–20&nbsp;ms, và web server không phải gửi những file nặng đó nữa.</li>
+          <li><strong>Web server không giữ trạng thái (stateless).</strong> Nếu web server lưu thông tin đăng nhập (<em>session</em>) trong bộ nhớ của chính nó, người dùng phải luôn quay về đúng server đó, và server đó hỏng thì người dùng bị đăng xuất. Giải pháp: chuyển session ra một nơi dùng chung như Redis hoặc database. Khi đó server nào cũng xử lý được request của bất kỳ ai, nên có thể thêm bớt server tự động theo tải (autoscale). Thực tế bạn nên làm bước này cùng lúc với bước 3.</li>
+          <li><strong>Nhiều data center.</strong> Đặt hệ thống ở nhiều nơi trên thế giới, dùng <span class="kw">GeoDNS</span> (DNS trả về địa chỉ khác nhau tuỳ vị trí người dùng) để đưa người dùng tới data center gần nhất. Một data center sập thì chuyển người dùng sang nơi khác. Cái giá: phải đồng bộ dữ liệu giữa các data center và xử lý khi hai nơi cùng sửa một dữ liệu (bài 6.5).</li>
+          <li><strong>Message queue.</strong> Những việc chậm và không cần xong ngay, như gửi email hay xử lý ảnh, được bỏ vào hàng đợi (<span class="kw">message queue</span>, bài 2.5). Web server trả lời người dùng ngay, còn các worker lấy việc ra làm dần. Hai bên không cần chờ nhau, và khi lượng việc tăng đột biến thì hàng đợi giữ tạm, không làm sập hệ thống.</li>
+          <li><strong>Logging và metrics.</strong> Gom log của mọi server về một chỗ, theo dõi các chỉ số như số request, tỉ lệ lỗi, độ trễ, và gửi cảnh báo khi có bất thường (bài 4.8). Không có những thứ này thì bạn không biết hệ thống đang lỗi ở đâu, cũng không biết bước tiếp theo nên làm gì.</li>
+          <li><strong>Tự động hoá.</strong> Khi có hàng chục server, không thể cài đặt và deploy bằng tay. Dùng CI/CD để tự động kiểm thử và deploy code, dùng autoscaling để tự thêm bớt server theo tải (bài 6.8).</li>
+          <li><strong>Sharding database.</strong> Khi lượng dữ liệu hoặc lượng ghi vượt quá sức một bản chính, dữ liệu được chia ra nhiều database, mỗi database giữ một phần, ví dụ theo <code>user_id</code> (bài 3.5). Đây là bước phức tạp nhất: chọn sai cách chia (<em>shard key</em>) thì một database bị quá tải trong khi các database khác rảnh, và các truy vấn cần dữ liệu ở nhiều database trở nên khó.</li>
         </ol>
+        <p>Đi xa hơn nữa, hệ thống có thể được tách thành nhiều service nhỏ (microservices, bài 6.1). Nhưng đó là chuyện của tổ chức lớn, khi đã gặp đúng vấn đề mà nó giải quyết.</p>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Bẫy khi phỏng vấn</div>
-            <p>Vẽ đủ 12 bước cho một hệ thống 10.000 user là <strong>over-engineering</strong> — một red flag Alex Xu nêu rõ. Hãy nói: "Với 10K user, em chỉ cần bước 1–4. Bước 5–7 em sẽ chuẩn bị sẵn về mặt thiết kế nhưng chưa triển khai."</p>
+            <p>Vẽ đủ 12 bước cho một hệ thống 10.000 người dùng là <strong>over-engineering</strong> (thiết kế thừa), một dấu hiệu xấu mà Alex Xu nêu rõ. Hãy để con số dẫn đường: "Với 10.000 người dùng, một vài web server sau load balancer và một database có replica là đủ. Em sẽ thêm cache khi database bắt đầu quá tải, và đã giữ web server stateless để sau này scale dễ."</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Scale dọc là nâng cấp máy, đơn giản nhưng có giới hạn. Scale ngang là thêm máy, gần như không giới hạn nhưng phức tạp hơn.</li>
+              <li>Mỗi bước giải quyết một giới hạn cụ thể và có cái giá riêng: replica thì dữ liệu có thể cũ, cache thì phải xoá đúng lúc, sharding thì truy vấn khó hơn.</li>
+              <li>Web server stateless là điều kiện để thêm bớt server tự do.</li>
+              <li>Chỉ thêm thành phần khi có lý do. Riêng logging và metrics thì nên có từ đầu.</li>
+            </ul>
           </div>
         </div>

@@ -1,130 +1,169 @@
 ---
 title: "Ví dụ đầy đủ: URL Shortener (TinyURL)"
-description: "Bài toán đầu tiên ai cũng học. Nhưng nhiều người trả lời sai ở phần hash collision và 301 vs 302."
+description: "Dịch vụ rút gọn link là bài tập thiết kế đầu tiên gần như ai cũng gặp. Bài này áp dụng khung 4 bước và cách ước lượng ở các bài trước vào một ví dụ hoàn chỉnh, kể cả hai chỗ hay trả lời sai: trùng mã và 301 hay 302."
 module: 1
 order: 6
 num: "1.6"
 sectionId: "url-shortener"
 ---
-<p>Bài toán đầu tiên ai cũng học. Nhưng nhiều người trả lời sai ở phần <span class="kw">hash collision</span> và <span class="kw">301 vs 302</span>.</p>
+<p>Dịch vụ rút gọn link (như bit.ly, TinyURL) biến một đường link dài thành link ngắn, ví dụ <code>https://example.com/products/2026/summer-sale?utm_source=facebook</code> thành <code>https://sho.rt/aB3xK9p</code>. Ai mở link ngắn sẽ được chuyển tiếp tới link gốc. Bài toán nhỏ, dễ hiểu, nhưng đủ để luyện cả 4 bước ở bài 1.1. Bài 5.1 sẽ quay lại bài toán này ở mức sâu hơn.</p>
 
-        <h3>Bước 1 — Requirements</h3>
+        <h3>Bước 1: Yêu cầu</h3>
         <ul class="list-bullet">
-          <li><strong>Functional:</strong> tạo short URL từ long URL; redirect short → long.</li>
-          <li><strong>Non-functional:</strong> high availability, low latency redirect, không cho xoá/sửa.</li>
-          <li><strong>Scale:</strong> 100 triệu URL/ngày (write), tỉ lệ read:write = 10:1.</li>
+          <li><strong>Chức năng:</strong> nhận link dài, trả về link ngắn; mở link ngắn thì chuyển tới link dài.</li>
+          <li><strong>Phi chức năng:</strong> chuyển hướng phải nhanh (người dùng không muốn chờ) và hầu như không bao giờ được ngừng (link đã in lên poster, gửi qua email). Link đã tạo thì không sửa, không xoá.</li>
+          <li><strong>Quy mô (giả định):</strong> 100 triệu link mới mỗi ngày, mỗi link được mở trung bình 10 lần (tỉ lệ đọc:ghi = 10:1), lưu 10 năm.</li>
         </ul>
 
-        <h3>Bước 2 — Ước lượng</h3>
+        <h3>Bước 2: Ước lượng</h3>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">text</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code>Write QPS  = 100M / 86.400 ≈ 1.160 QPS&#10;Read QPS   = 1.160 × 10    ≈ 11.600 QPS&#10;10 năm     = 100M × 365 × 10 = 365 tỉ bản ghi&#10;Storage    = 365 × 10⁹ × 100 bytes ≈ 36,5 TB (chưa tính index)&#10;<span class="c-out">→ 36,5 TB vừa một cluster, KHÔNG cần sharding ngay</span>&#10;<span class="c-out">→ Nhưng 11.600 read QPS cần cache + replica</span>&#10;&#10;<span class="c-com"># Độ dài code: base62, cần chứa 365 tỉ</span>&#10;62^6 = 56,8 × 10⁹   <span class="c-com">← 56 tỉ, KHÔNG đủ</span>&#10;62^7 = 3,52 × 10¹²  <span class="c-com">← 3,5 nghìn tỉ, ĐỦ ✓</span>&#10;<span class="c-out">→ Cần 7 ký tự base62</span></code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Ước lượng quy mô</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>QPS ghi   = 100 triệu / 86.400  ≈ 1.160&#10;QPS đọc   = 1.160 × 10           ≈ 11.600   <span class="c-com">(cao điểm ×2 ≈ 23.000)</span>&#10;&#10;Số link sau 10 năm = 100 triệu × 365 × 10 = 365 tỉ&#10;Dung lượng         = 365 tỉ × 100 byte ≈ 36,5 TB  <span class="c-com">(chưa tính index và bản sao)</span>&#10;<span class="c-out">→ Tăng khoảng 3,65 TB mỗi năm. Vài năm đầu một database còn chứa được,</span>&#10;<span class="c-out">  về sau phải chia dữ liệu ra nhiều máy (sharding, bài 3.5).</span>&#10;<span class="c-out">→ Đọc nhiều gấp 10 lần ghi: cần cache và replica cho phần đọc.</span></code></pre>
+        </div>
+        <p>Mã ngắn (phần <code>aB3xK9p</code>) cần dài bao nhiêu? Ta dùng <span class="kw">base62</span>: mỗi ký tự là một trong 62 ký tự <code>0–9</code>, <code>a–z</code>, <code>A–Z</code>, đều an toàn khi đặt trong URL. Mã dài n ký tự tạo được 62ⁿ mã khác nhau, và cần đủ cho 365 tỉ link:</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Độ dài mã</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>62⁶ ≈ 56,8 tỉ        <span class="c-com">← không đủ cho 365 tỉ</span>&#10;62⁷ ≈ 3.520 tỉ       <span class="c-com">← đủ, còn dư gần 10 lần</span>&#10;<span class="c-out">→ Mã dài 7 ký tự</span></code></pre>
         </div>
 
-        <h3>Bước 3 — API</h3>
+        <h3>Bước 3: API</h3>
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">http</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-key">POST</span> /api/v1/data/shorten&#10;<span class="c-key">Content-Type</span>: application/json&#10;&#123; "longUrl": "https://example.com/very/long/path?q=1" &#125;&#10;&#10;<span class="c-key">201 Created</span>&#10;&#123; "shortUrl": "https://sho.rt/aB3xK9p" &#125;&#10;&#10;<span class="c-key">GET</span> /&#123;code&#125;&#10;<span class="c-key">301 Moved Permanently</span>   <span class="c-com">hoặc</span> <span class="c-key">302 Found</span>&#10;<span class="c-key">Location</span>: https://example.com/very/long/path?q=1</code></pre>
+          <pre><code><span class="c-com"># Tạo link ngắn</span>&#10;<span class="c-key">POST</span> /api/v1/data/shorten&#10;<span class="c-key">Content-Type</span>: application/json&#10;&#123; "longUrl": "https://example.com/very/long/path?q=1" &#125;&#10;&#10;<span class="c-key">201 Created</span>&#10;&#123; "shortUrl": "https://sho.rt/aB3xK9p" &#125;&#10;&#10;<span class="c-com"># Mở link ngắn: server trả mã chuyển hướng, trình duyệt tự đi tới link trong Location</span>&#10;<span class="c-key">GET</span> /aB3xK9p&#10;&#10;<span class="c-key">301 Moved Permanently</span>   <span class="c-com">hoặc</span>   <span class="c-key">302 Found</span>&#10;<span class="c-key">Location</span>: https://example.com/very/long/path?q=1</code></pre>
         </div>
 
-        <h3>301 vs 302 — câu hỏi phân biệt ứng viên giỏi</h3>
+        <h3>301 hay 302?</h3>
+        <p>Cả hai mã đều bảo trình duyệt "hãy đi tới địa chỉ trong <code>Location</code>". Khác nhau ở chỗ trình duyệt có nhớ lại kết quả hay không:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th></th><th>301 Permanent</th><th>302 Found (temporary)</th></tr></thead>
+            <thead><tr><th></th><th>301 Moved Permanently</th><th>302 Found</th></tr></thead>
             <tbody>
-              <tr><td>Browser cache</td><td>Có, cache vĩnh viễn</td><td>Không cache (hoặc cache ngắn)</td></tr>
-              <tr><td>Tải lên server</td><td>Giảm mạnh (browser không gọi lại)</td><td>Mỗi click đều gọi server</td></tr>
-              <tr><td>Analytics</td><td><strong>Mất</strong> — không đếm được click</td><td><strong>Đếm được</strong> mọi click</td></tr>
-              <tr><td>Dùng khi</td><td>URL cố định, ưu tiên hiệu năng</td><td>Cần tracking, URL có thể đổi</td></tr>
+              <tr><td>Ý nghĩa</td><td>Đã chuyển hẳn sang địa chỉ mới</td><td>Tạm thời chuyển sang địa chỉ khác</td></tr>
+              <tr><td>Trình duyệt nhớ lại</td><td>Có, có thể nhớ rất lâu nếu server không giới hạn</td><td>Mặc định không nhớ</td></tr>
+              <tr><td>Tải lên server</td><td>Thấp hơn: lần mở sau trình duyệt tự chuyển, không hỏi server</td><td>Mỗi lần mở đều qua server</td></tr>
+              <tr><td>Đếm lượt click</td><td>Chỉ đếm được lần đầu trên mỗi trình duyệt</td><td>Đếm được mọi lượt</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Với dịch vụ short link thương mại (bit.ly), họ dùng <strong>302</strong> vì cần đếm click cho analytics. Nếu bạn chọn 301, hãy nói rõ lý do: "ưu tiên giảm tải, chấp nhận mất analytics".</p>
+        <p>Có thể kết hợp cả hai ưu điểm: trả 301 kèm header <code>Cache-Control</code> giới hạn thời gian nhớ. Ví dụ bit.ly trả <code>301</code> kèm <code>Cache-Control: private, max-age=90</code>, tức trình duyệt chỉ nhớ 90 giây, nên vẫn đếm được hầu hết lượt click. Khi phỏng vấn, chọn cái nào cũng được, miễn nói rõ lý do: "cần đếm click nên em dùng 302" hoặc "ưu tiên giảm tải nên em dùng 301".</p>
 
-        <h3>Bước 4 — Thiết kế chi tiết</h3>
+        <h3>Bước 4: Thiết kế chi tiết</h3>
 
         <div class="diagram">
-          <svg viewBox="0 0 720 300" role="img" aria-label="Kiến trúc URL shortener với cache và replication">
-            <defs><marker id="m1c" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#505a68"/></marker></defs>
-            <g font-size="10" font-weight="700">
-              <rect x="14" y="120" width="92" height="52" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-              <text x="60" y="142" text-anchor="middle" fill="#151515">Client</text>
-              <text x="60" y="158" text-anchor="middle" fill="#505a68" font-size="8.5" font-weight="600">browser/app</text>
+          <svg viewBox="0 0 720 340" role="img" aria-label="Kiến trúc URL shortener: đường ghi đi qua ID generator tới database chính, đường đọc đi qua cache rồi tới database bản sao">
+            <defs>
+              <marker id="m1c" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#505a68"/></marker>
+              <marker id="m1cw" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#c2410c"/></marker>
+              <marker id="m1cr" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#1d4ed8"/></marker>
+            </defs>
+            <g font-size="10" font-weight="700" text-anchor="middle">
+              <rect x="14" y="140" width="92" height="52" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+              <text x="60" y="162" fill="#151515">Client</text>
+              <text x="60" y="178" fill="#505a68" font-size="8.5" font-weight="600">trình duyệt / app</text>
 
-              <rect x="130" y="112" width="104" height="68" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="182" y="138" text-anchor="middle" fill="#151515">Load</text>
-              <text x="182" y="152" text-anchor="middle" fill="#151515">Balancer</text>
-              <text x="182" y="168" text-anchor="middle" fill="#505a68" font-size="8.5" font-weight="600">L7, health check</text>
+              <rect x="130" y="132" width="100" height="68" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+              <text x="180" y="158" fill="#151515">Load</text>
+              <text x="180" y="172" fill="#151515">Balancer</text>
 
-              <rect x="258" y="104" width="108" height="34" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="312" y="126" text-anchor="middle" fill="#151515" font-size="9.5">Service 1</text>
-              <rect x="258" y="146" width="108" height="34" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="312" y="168" text-anchor="middle" fill="#151515" font-size="9.5">Service 2</text>
-              <rect x="258" y="188" width="108" height="34" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="312" y="210" text-anchor="middle" fill="#151515" font-size="9.5">Service N</text>
+              <rect x="256" y="20" width="120" height="50" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+              <text x="316" y="41" fill="#151515">ID Generator</text>
+              <text x="316" y="57" fill="#505a68" font-size="8.5" font-weight="600">cấp số không trùng</text>
 
-              <rect x="392" y="130" width="104" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-              <text x="444" y="153" text-anchor="middle" fill="#151515">Cache</text>
-              <text x="444" y="169" text-anchor="middle" fill="#505a68" font-size="8.5" font-weight="600">Redis, 90% hit</text>
+              <rect x="256" y="112" width="120" height="32" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="316" y="132" fill="#151515" font-size="9.5">Web server 1</text>
+              <rect x="256" y="150" width="120" height="32" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="316" y="170" fill="#151515" font-size="9.5">Web server 2</text>
+              <rect x="256" y="188" width="120" height="32" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="316" y="208" fill="#151515" font-size="9.5">Web server N</text>
 
-              <rect x="522" y="96" width="88" height="44" rx="7" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-              <text x="566" y="114" text-anchor="middle" fill="#151515" font-size="9.5">Master</text>
-              <text x="566" y="129" text-anchor="middle" fill="#505a68" font-size="8" font-weight="600">write</text>
+              <rect x="440" y="140" width="110" height="52" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+              <text x="495" y="162" fill="#151515">Cache</text>
+              <text x="495" y="178" fill="#505a68" font-size="8.5" font-weight="600">Redis: mã → link dài</text>
 
-              <rect x="522" y="152" width="88" height="34" rx="7" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-              <text x="566" y="173" text-anchor="middle" fill="#151515" font-size="9.5">Replica 1</text>
-              <rect x="522" y="192" width="88" height="34" rx="7" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-              <text x="566" y="213" text-anchor="middle" fill="#151515" font-size="9.5">Replica 2</text>
+              <rect x="590" y="40" width="116" height="50" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+              <text x="648" y="61" fill="#151515">DB primary</text>
+              <text x="648" y="77" fill="#505a68" font-size="8.5" font-weight="600">nhận mọi lệnh ghi</text>
 
-              <rect x="632" y="130" width="74" height="56" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-              <text x="669" y="150" text-anchor="middle" fill="#151515" font-size="9">ID</text>
-              <text x="669" y="163" text-anchor="middle" fill="#151515" font-size="9">Generator</text>
-              <text x="669" y="177" text-anchor="middle" fill="#505a68" font-size="8" font-weight="600">Snowflake</text>
+              <rect x="590" y="214" width="116" height="34" rx="7" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+              <text x="648" y="235" fill="#151515" font-size="9.5">DB replica 1</text>
+              <rect x="590" y="254" width="116" height="34" rx="7" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+              <text x="648" y="275" fill="#151515" font-size="9.5">DB replica 2</text>
             </g>
+
             <g stroke="#505a68" stroke-width="1.6" marker-end="url(#m1c)" fill="none">
-              <line x1="108" y1="146" x2="126" y2="146"/>
-              <path d="M236 138 L254 122"/><path d="M236 146 L254 163"/><path d="M236 154 L254 204"/>
-              <path d="M368 122 L388 148"/>
-              <path d="M498 148 L518 120"/>
-              <path d="M498 155 L518 168"/>
-              <path d="M498 162 L518 208"/>
-              <path d="M494 130 L628 152"/>
+              <line x1="108" y1="166" x2="126" y2="166"/>
+              <path d="M232 160 L252 130"/><path d="M232 166 L252 166"/><path d="M232 172 L252 202"/>
             </g>
-            <text x="360" y="264" text-anchor="middle" font-size="10" font-weight="600" fill="#505a68">Read path: Client → LB → Service → Cache → (miss) → Replica</text>
-            <text x="360" y="282" text-anchor="middle" font-size="10" font-weight="600" fill="#505a68">Write path: Client → LB → Service → ID Generator → Master</text>
+            <line x1="648" y1="92" x2="648" y2="210" stroke="#505a68" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#m1c)"/>
+            <text x="656" y="155" font-size="9" font-weight="600" fill="#505a68">sao chép</text>
+
+            <g stroke="#c2410c" stroke-width="2" fill="none">
+              <line x1="316" y1="110" x2="316" y2="74" marker-end="url(#m1cw)"/>
+              <line x1="378" y1="120" x2="586" y2="70" marker-end="url(#m1cw)"/>
+            </g>
+            <text x="322" y="96" font-size="9.5" font-weight="700" fill="#c2410c" text-anchor="start">① lấy ID</text>
+            <text x="440" y="76" font-size="9.5" font-weight="700" fill="#c2410c">② ghi mã + link</text>
+
+            <g stroke="#1d4ed8" stroke-width="2" fill="none">
+              <line x1="378" y1="166" x2="436" y2="166" marker-end="url(#m1cr)"/>
+              <line x1="378" y1="210" x2="586" y2="236" marker-end="url(#m1cr)"/>
+            </g>
+            <text x="407" y="158" font-size="9.5" font-weight="700" fill="#1d4ed8" text-anchor="middle">① đọc</text>
+            <text x="470" y="254" font-size="9.5" font-weight="700" fill="#1d4ed8">② cache không có</text>
+
+            <text x="360" y="312" text-anchor="middle" font-size="10" font-weight="700" fill="#c2410c">Đường ghi: Web server lấy ID mới → đổi sang base62 → ghi vào DB primary</text>
+            <text x="360" y="330" text-anchor="middle" font-size="10" font-weight="700" fill="#1d4ed8">Đường đọc: tìm mã trong cache; không có thì đọc từ DB replica rồi lưu lại vào cache</text>
           </svg>
-          <div class="diagram-cap">Hình 1.3 — Luồng đọc và ghi tách biệt. Cache hấp thụ 90% read, replica 2× read capacity.</div>
+          <div class="diagram-cap">Hình 1.3 — Đường ghi (cam) và đường đọc (xanh) tách biệt. Vì đọc nhiều gấp 10 lần ghi, phần lớn lượt mở link được cache trả lời ngay, database chỉ phải xử lý phần còn lại.</div>
         </div>
 
-        <h3>Sinh code — hai cách tiếp cận</h3>
+        <h3>Tạo mã ngắn: hai cách</h3>
+        <p><strong>Cách 1, băm (hash) link dài.</strong> Hàm băm như MD5 biến một chuỗi bất kỳ thành một chuỗi số dài cố định. Lấy kết quả đổi sang base62 rồi cắt lấy 7 ký tự đầu. Vấn đề: hai link khác nhau có thể cho ra cùng 7 ký tự, gọi là <span class="kw">collision</span> (va chạm). Khi đó phải phát hiện và thử lại với một giá trị thêm vào (<em>salt</em>).</p>
+        <p><strong>Cách 2, dùng bộ đếm.</strong> Mỗi link mới nhận một số nguyên chưa từng dùng (1, 2, 3...), rồi đổi số đó sang base62. Không bao giờ trùng. Khó khăn là khi có nhiều web server, phải đảm bảo chúng không cấp trùng số. Cách hay dùng: một dịch vụ trung tâm (ID Generator) giao cho mỗi server một <em>dải số</em>, ví dụ server 1 dùng 1–1000, server 2 dùng 1001–2000; dùng hết thì xin dải mới (bài 2.8).</p>
+
         <div class="table-wrap">
           <table>
-            <thead><tr><th></th><th>Hash + base62</th><th>Counter + base62</th></tr></thead>
+            <thead><tr><th></th><th>Băm (hash) + base62</th><th>Bộ đếm + base62</th></tr></thead>
             <tbody>
-              <tr><td>Cách làm</td><td><code>base62(md5(longUrl))[:7]</code></td><td>ID tăng dần → base62</td></tr>
-              <tr><td>Collision</td><td><strong>Có</strong> — phải retry hoặc dùng hash + salt</td><td>Không bao giờ</td></tr>
-              <tr><td>Độ dài</td><td>Cố định 7</td><td>Tăng dần (1 → 7 ký tự)</td></tr>
-              <tr><td>Đoán trước</td><td>Khó</td><td><strong>Dễ</strong> — có thể enumerate URL của người khác</td></tr>
-              <tr><td>Distributed</td><td>Dễ (stateless)</td><td>Cần ID generator (Snowflake, ZooKeeper)</td></tr>
+              <tr><td>Cách làm</td><td>7 ký tự đầu của <code>base62(md5(link dài))</code></td><td>Số nguyên tăng dần đổi sang base62</td></tr>
+              <tr><td>Trùng mã</td><td><strong>Có thể</strong>, phải kiểm tra và thử lại</td><td>Không bao giờ</td></tr>
+              <tr><td>Độ dài mã</td><td>Luôn 7 ký tự</td><td>Ngắn lúc đầu, tăng dần tới 7 ký tự</td></tr>
+              <tr><td>Đoán được mã khác không</td><td>Khó</td><td><strong>Dễ</strong>: thấy mã <code>aB3xK9p</code> thì thử mã liền sau để dò link của người khác</td></tr>
+              <tr><td>Cần dịch vụ phối hợp</td><td>Không, mỗi server tự tính được</td><td>Cần ID Generator cấp dải số</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Lưu ý: nếu dùng ID kiểu Snowflake (số 64 bit gồm thời gian, mã máy và số thứ tự, bài 2.8), số rất lớn nên mã base62 dài khoảng 11 ký tự, không còn là 7.</p>
 
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">python</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code>BASE62 = <span class="c-str">"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"</span>&#10;&#10;<span class="c-key">def</span> <span class="c-fn">to_base62</span>(n: int) -> str:&#10;    <span class="c-key">if</span> n == <span class="c-num">0</span>: <span class="c-key">return</span> BASE62[<span class="c-num">0</span>]&#10;    out = []&#10;    <span class="c-key">while</span> n:&#10;        out.append(BASE62[n % <span class="c-num">62</span>])&#10;        n //= <span class="c-num">62</span>&#10;    <span class="c-key">return</span> <span class="c-str">""</span>.join(reversed(out))&#10;&#10;<span class="c-com"># Cách 1: hash — có collision</span>&#10;<span class="c-key">def</span> <span class="c-fn">shorten_hash</span>(long_url: str, salt: int = <span class="c-num">0</span>) -> str:&#10;    h = hashlib.md5(f<span class="c-str">"&#123;long_url&#125;&#123;salt&#125;"</span>.encode()).hexdigest()&#10;    <span class="c-key">return</span> to_base62(int(h[:<span class="c-num">12</span>], <span class="c-num">16</span>))[:<span class="c-num">7</span>]&#10;&#10;<span class="c-key">def</span> <span class="c-fn">create_url</span>(long_url: str) -> str:&#10;    <span class="c-key">for</span> attempt <span class="c-key">in</span> range(<span class="c-num">5</span>):&#10;        code = shorten_hash(long_url, salt=attempt)&#10;        <span class="c-com"># INSERT ... nếu conflict thì thử salt tiếp theo</span>&#10;        <span class="c-key">if</span> db.insert_if_absent(code, long_url):&#10;            <span class="c-key">return</span> code&#10;    <span class="c-key">raise</span> RuntimeError(<span class="c-str">"collision không giải quyết được"</span>)&#10;&#10;<span class="c-com"># Cách 2: Snowflake ID — không collision, nhưng đoán được</span>&#10;<span class="c-com"># 64 bit = 41 timestamp + 10 machine + 12 sequence</span>&#10;<span class="c-key">def</span> <span class="c-fn">snowflake</span>(machine_id: int, seq: int) -> int:&#10;    <span class="c-key">return</span> (int(time.time()*<span class="c-num">1000</span>) - EPOCH) &lt;&lt; <span class="c-num">22</span> |            (machine_id &amp; <span class="c-num">0x3FF</span>) &lt;&lt; <span class="c-num">12</span> | (seq &amp; <span class="c-num">0xFFF</span>)</code></pre>
+          <pre><code><span class="c-key">import</span> hashlib&#10;&#10;BASE62 = <span class="c-str">"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"</span>&#10;&#10;<span class="c-key">def</span> <span class="c-fn">to_base62</span>(n: int) -&gt; str:&#10;    <span class="c-com"># Đổi số nguyên sang base62, giống đổi sang hệ thập phân nhưng với 62 chữ số</span>&#10;    <span class="c-key">if</span> n == <span class="c-num">0</span>:&#10;        <span class="c-key">return</span> BASE62[<span class="c-num">0</span>]&#10;    out = []&#10;    <span class="c-key">while</span> n:&#10;        out.append(BASE62[n % <span class="c-num">62</span>])&#10;        n //= <span class="c-num">62</span>&#10;    <span class="c-key">return</span> <span class="c-str">""</span>.join(reversed(out))&#10;&#10;<span class="c-com"># Cách 2: bộ đếm. Số 125 → "21", số 3.000.000.000 → "3h1H2M"</span>&#10;code = to_base62(next_id_from_generator())&#10;&#10;<span class="c-com"># Cách 1: băm, có thể trùng nên phải kiểm tra</span>&#10;<span class="c-key">def</span> <span class="c-fn">shorten_hash</span>(long_url: str, salt: int) -&gt; str:&#10;    h = hashlib.md5(f<span class="c-str">"&#123;long_url&#125;&#123;salt&#125;"</span>.encode()).hexdigest()&#10;    <span class="c-key">return</span> to_base62(int(h[:<span class="c-num">12</span>], <span class="c-num">16</span>))[:<span class="c-num">7</span>]&#10;&#10;<span class="c-key">def</span> <span class="c-fn">create_url</span>(long_url: str) -&gt; str:&#10;    <span class="c-key">for</span> salt <span class="c-key">in</span> range(<span class="c-num">5</span>):&#10;        code = shorten_hash(long_url, salt)&#10;        <span class="c-com"># Chỉ chèn nếu mã chưa tồn tại (PRIMARY KEY đảm bảo không trùng)</span>&#10;        <span class="c-key">if</span> db.insert_if_absent(code, long_url):&#10;            <span class="c-key">return</span> code&#10;        <span class="c-com"># Mã đã có người dùng: đổi salt để ra mã khác, thử lại</span>&#10;    <span class="c-key">raise</span> RuntimeError(<span class="c-str">"Không tạo được mã sau 5 lần thử"</span>)</code></pre>
         </div>
 
-        <h3>Schema</h3>
+        <h3>Bảng dữ liệu</h3>
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">sql</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-key">CREATE TABLE</span> urls (&#10;  code         <span class="c-key">VARCHAR</span>(<span class="c-num">8</span>)  <span class="c-key">PRIMARY KEY</span>,   <span class="c-com">-- 7 chars base62</span>&#10;  long_url     <span class="c-key">TEXT</span>         <span class="c-key">NOT NULL</span>,&#10;  user_id      <span class="c-key">BIGINT</span>,&#10;  created_at   <span class="c-key">TIMESTAMP</span>    <span class="c-key">DEFAULT</span> now(),&#10;  expires_at   <span class="c-key">TIMESTAMP</span>    <span class="c-key">NULL</span>,&#10;  click_count  <span class="c-key">BIGINT</span>       <span class="c-key">DEFAULT</span> <span class="c-num">0</span>&#10;);&#10;&#10;<span class="c-com">-- Chỉ cần 1 unique index trên PK, redirect là lookup O(1)</span>&#10;<span class="c-com">-- Nếu cần "URL của tôi": thêm index (user_id, created_at DESC)</span>&#10;<span class="c-key">CREATE INDEX</span> idx_urls_user <span class="c-key">ON</span> urls(user_id, created_at <span class="c-key">DESC</span>);</code></pre>
+          <pre><code><span class="c-key">CREATE TABLE</span> urls (&#10;  code         <span class="c-key">VARCHAR</span>(<span class="c-num">8</span>)  <span class="c-key">PRIMARY KEY</span>,   <span class="c-com">-- mã 7 ký tự base62</span>&#10;  long_url     <span class="c-key">TEXT</span>         <span class="c-key">NOT NULL</span>,&#10;  user_id      <span class="c-key">BIGINT</span>,                      <span class="c-com">-- người tạo (nếu có đăng nhập)</span>&#10;  created_at   <span class="c-key">TIMESTAMP</span>    <span class="c-key">DEFAULT</span> now(),&#10;  expires_at   <span class="c-key">TIMESTAMP</span>    <span class="c-key">NULL</span>             <span class="c-com">-- NULL = không hết hạn</span>&#10;);&#10;&#10;<span class="c-com">-- Mở link: tìm theo PRIMARY KEY, đã có sẵn index, chỉ vài lần đọc đĩa</span>&#10;<span class="c-com">-- Trang "link của tôi": cần thêm index theo người tạo</span>&#10;<span class="c-key">CREATE INDEX</span> idx_urls_user <span class="c-key">ON</span> urls(user_id, created_at <span class="c-key">DESC</span>);</code></pre>
         </div>
+        <p>Bảng không có cột đếm click. Nếu mỗi lượt mở link đều chạy <code>UPDATE ... SET clicks = clicks + 1</code>, một link nổi tiếng sẽ khiến hàng nghìn lệnh ghi cùng tranh nhau sửa một dòng. Cách tốt hơn: ghi mỗi lượt click thành một sự kiện vào message queue (bài 2.5), rồi một hệ thống khác cộng dồn và thống kê.</p>
 
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
             <div class="callout-title">Điểm cộng khi phỏng vấn</div>
-            <p>Chủ động nêu: (1) <strong>custom alias</strong> — user tự đặt code, cần check uniqueness và reserved words; (2) <strong>rate limiting</strong> theo user để chống spam; (3) <strong>expiration</strong> — dùng TTL hoặc background job quét; (4) <strong>abuse detection</strong> — chặn URL độc hại bằng Google Safe Browsing API.</p>
+            <p>Chủ động nêu thêm: (1) <strong>tên tuỳ chọn</strong>: người dùng tự đặt mã như <code>sho.rt/sale2026</code>, cần kiểm tra trùng và chặn các từ dành riêng như <code>api</code>; (2) <strong>giới hạn tốc độ</strong> (rate limiting, bài 2.4) theo người dùng để chống spam; (3) <strong>hết hạn</strong>: dùng cột <code>expires_at</code> và một job chạy nền dọn link hết hạn; (4) <strong>chặn link độc hại</strong>: kiểm tra link dài qua dịch vụ như Google Safe Browsing trước khi tạo.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Ước lượng trước: 100 triệu link/ngày ≈ 1.160 QPS ghi, 11.600 QPS đọc, 36,5 TB sau 10 năm, mã base62 dài 7 ký tự.</li>
+              <li>Hệ thống đọc nhiều: tách đường đọc (cache, replica) và đường ghi (ID generator, primary).</li>
+              <li>Băm thì có thể trùng mã; bộ đếm thì không trùng nhưng dễ đoán và cần dịch vụ cấp số.</li>
+              <li>301 giảm tải, 302 đếm được mọi click. Chọn cái nào cũng được, miễn có lý do.</li>
+            </ul>
           </div>
         </div>

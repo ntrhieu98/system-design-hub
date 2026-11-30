@@ -1,43 +1,81 @@
 ---
 title: "Latency, throughput và tail latency"
-description: "Hai hệ thống có cùng average latency có thể có trải nghiệm người dùng hoàn toàn khác nhau. Đây là lý do percentile quan trọng hơn average."
+description: "Latency là một request mất bao lâu, throughput là mỗi giây xử lý được bao nhiêu request. Hai hệ thống có cùng latency trung bình vẫn có thể cho trải nghiệm rất khác nhau, vì vậy người ta đo bằng percentile thay vì trung bình."
 module: 1
 order: 5
 num: "1.5"
 sectionId: "latency"
 ---
-<p>Hai hệ thống có cùng average latency có thể có trải nghiệm người dùng hoàn toàn khác nhau. Đây là lý do <span class="kw">percentile</span> quan trọng hơn average.</p>
+<p>Khi nói một hệ thống "nhanh", người ta có thể đang nói về hai thứ khác nhau: mỗi request được trả lời nhanh, hoặc hệ thống xử lý được nhiều request cùng lúc. Bài này phân biệt hai khái niệm đó, rồi giải thích vì sao con số trung bình hay đánh lừa bạn.</p>
 
-        <h3>Vì sao average đánh lừa bạn</h3>
+        <h3>Latency và throughput</h3>
+        <ul class="list-bullet">
+          <li><span class="kw">Latency</span> (độ trễ): thời gian từ lúc gửi một request tới lúc nhận được phản hồi. Đơn vị là mili giây (ms). Người dùng cảm nhận trực tiếp con số này.</li>
+          <li><span class="kw">Throughput</span> (thông lượng): số request hệ thống xử lý được trong một giây (QPS, bài 1.3). Con số này cho biết hệ thống phục vụ được bao nhiêu người cùng lúc.</li>
+        </ul>
+        <p>Hình dung một quầy thu ngân: latency là thời gian một khách đứng chờ từ lúc xếp hàng tới lúc thanh toán xong, throughput là số khách quầy phục vụ được mỗi giờ. Mở thêm quầy làm tăng throughput, nhưng không làm việc quét mã từng món nhanh hơn. Ngược lại, nếu quá đông khách so với số quầy, hàng dài ra và mỗi người phải chờ lâu hơn: throughput đã chạm trần thì latency tăng vọt.</p>
+
+        <h3>Percentile là gì?</h3>
+        <p>Sắp xếp latency của tất cả request từ nhanh đến chậm. <span class="kw">Percentile</span> thứ p (viết là Pp) là mốc mà p% request nhanh hơn hoặc bằng nó:</p>
+        <ul class="list-bullet">
+          <li><strong>P50</strong> (trung vị): một nửa số request nhanh hơn mốc này. Đây là trải nghiệm "bình thường".</li>
+          <li><strong>P99</strong>: 99% request nhanh hơn mốc này, chỉ 1% chậm hơn. Đây là trải nghiệm của những người kém may mắn.</li>
+        </ul>
+        <p>Phần chậm nhất, thường từ P99 trở lên, gọi là <span class="kw">tail latency</span> (độ trễ phần đuôi), vì nó nằm ở đuôi của biểu đồ phân bố.</p>
+
+        <h3>Vì sao trung bình đánh lừa bạn</h3>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">text</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code>100 request, latency (ms):&#10;1 request   : 5000 ms   <span class="c-com">← user này bỏ đi</span>&#10;99 requests : 50 ms&#10;&#10;Average = (5000 + 99×50) / 100 = 99,5 ms    <span class="c-com">← "trông ổn"</span>&#10;P50     = 50 ms&#10;P99     = 5000 ms                            <span class="c-com">← sự thật</span>&#10;&#10;<span class="c-com"># Với page load gọi 10 service song song:</span>&#10;P(at least 1 service chậm) = 1 - (1 - 0,01)^10 = 9,6%&#10;<span class="c-out">→ 1% tail latency của 1 service = 10% user gặp chậm!</span></code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Ví dụ — 100 request</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-num">98</span> request : <span class="c-num">50</span> ms&#10; <span class="c-num">2</span> request : <span class="c-num">3000</span> ms   <span class="c-com">← hai người dùng này chờ 3 giây, có thể bỏ đi</span>&#10;&#10;Trung bình = (98 × 50 + 2 × 3000) / 100 = 109 ms   <span class="c-com">← "trông ổn"</span>&#10;P50        = 50 ms&#10;P99        = 3000 ms                              <span class="c-com">← mới là sự thật</span></code></pre>
+        </div>
+        <p>Trung bình 109&nbsp;ms trông rất tốt, nhưng nó che mất những người phải chờ 3 giây. Vì vậy mục tiêu latency thường được đặt theo percentile, ví dụ "P99 dưới 300&nbsp;ms".</p>
+        <p>Tail latency còn quan trọng hơn khi một trang cần gọi nhiều service. Giả sử để hiện một trang, server phải gọi song song 10 service, và trang chỉ hiện xong khi service chậm nhất trả lời. Mỗi service có 1% request chậm (chậm hơn P99 của nó):</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Xác suất trang bị chậm</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>Xác suất cả 10 service đều nhanh = 0,99¹⁰ ≈ 0,904&#10;Xác suất ít nhất 1 service chậm  = 1 - 0,904 ≈ 9,6%&#10;<span class="c-out">→ Mỗi service chỉ chậm 1% số lần, nhưng gần 10% lượt tải trang bị chậm</span></code></pre>
         </div>
 
-        <h3>Nguyên nhân tail latency</h3>
+        <h3>Nguyên nhân gây tail latency</h3>
         <ul class="list-bullet">
-          <li><strong>Queueing</strong> — khi utilization &gt; 70%, thời gian chờ tăng phi tuyến tính (công thức M/M/1).</li>
-          <li><strong>GC pause</strong> — stop-the-world của JVM/Go GC.</li>
-          <li><strong>Hot shard / hot key</strong> — một partition nhận quá nhiều request.</li>
-          <li><strong>Retry storm</strong> — client retry làm tăng tải, gây càng chậm.</li>
-          <li><strong>Background job</strong> — compaction, backup chiếm I/O.</li>
+          <li><strong>Xếp hàng</strong>: khi server càng bận, request phải chờ càng lâu, và thời gian chờ tăng rất nhanh khi gần đầy tải. Theo mô hình hàng đợi đơn giản, thời gian chờ ở mức bận 80% gấp khoảng 4 lần mức bận 50%, ở mức 90% gấp khoảng 9 lần. Đó là lý do không nên để server thường xuyên chạy trên 70–80% công suất.</li>
+          <li><strong>Garbage collection</strong>: các ngôn ngữ như Java, Go thỉnh thoảng phải dừng chương trình một chút để dọn bộ nhớ. Request đến đúng lúc đó sẽ bị chậm.</li>
+          <li><strong>Hot key</strong>: một phần dữ liệu được truy cập quá nhiều (ví dụ trang của một người nổi tiếng), khiến máy chứa nó quá tải trong khi các máy khác rảnh.</li>
+          <li><strong>Retry storm</strong> (bão retry): khi hệ thống chậm, client gửi lại request, làm tải tăng thêm, khiến hệ thống càng chậm hơn.</li>
+          <li><strong>Việc chạy nền</strong>: backup, dọn dẹp dữ liệu, nén file chiếm ổ đĩa và CPU, làm chậm các request đến cùng lúc.</li>
         </ul>
 
-        <h3>Cách xử lý</h3>
+        <h3>Cách giảm tail latency</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Kỹ thuật</th><th>Cách làm</th><th>Đánh đổi</th></tr></thead>
             <tbody>
-              <tr><td><span class="kw">Hedged request</span></td><td>Gửi request sang replica thứ 2 nếu quá P95, lấy cái về trước</td><td>Tăng tải 5–10%</td></tr>
-              <tr><td><span class="kw">Bulkhead</span></td><td>Tách pool riêng cho từng dependency</td><td>Tốn tài nguyên hơn</td></tr>
-              <tr><td><span class="kw">Timeout + fallback</span></td><td>Trả dữ liệu cache thay vì chờ</td><td>Có thể stale</td></tr>
-              <tr><td><span class="kw">Backpressure</span></td><td>Từ chối sớm (429) thay vì xếp hàng vô hạn</td><td>Giảm throughput</td></tr>
-              <tr><td><span class="kw">Jitter</span></td><td>Random hoá thời gian retry/refresh</td><td>Không</td></tr>
+              <tr><td><span class="kw">Hedged request</span></td><td>Nếu chờ lâu hơn mức P95 mà chưa có kết quả, gửi thêm một request giống hệt tới bản sao khác, lấy kết quả về trước</td><td>Tăng tải khoảng 5%; chỉ dùng cho thao tác an toàn khi chạy hai lần, như đọc dữ liệu</td></tr>
+              <tr><td><span class="kw">Timeout và fallback</span></td><td>Đặt giới hạn thời gian chờ; quá hạn thì trả dữ liệu từ cache hoặc giá trị mặc định</td><td>Người dùng có thể thấy dữ liệu cũ hoặc thiếu</td></tr>
+              <tr><td><span class="kw">Bulkhead</span></td><td>Chia tài nguyên (ví dụ số kết nối) thành các phần riêng cho từng service được gọi, để một service chậm không chiếm hết tài nguyên</td><td>Tốn tài nguyên hơn, khó cấu hình hơn</td></tr>
+              <tr><td><span class="kw">Backpressure</span></td><td>Khi quá tải, từ chối sớm (trả mã 429 "Too Many Requests") thay vì nhận hết rồi để hàng đợi dài vô hạn</td><td>Một số request bị từ chối</td></tr>
+              <tr><td><span class="kw">Jitter</span></td><td>Thêm một khoảng ngẫu nhiên vào thời gian retry, để các client không gửi lại cùng một lúc</td><td>Hầu như không có</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Bài 4.5 sẽ đi sâu vào timeout, retry, bulkhead và circuit breaker.</p>
 
+        <h3>Retry đúng cách: exponential backoff và jitter</h3>
+        <p>Khi một request lỗi tạm thời (mạng chập chờn, server đang bận), gửi lại là hợp lý. Nhưng nếu hàng nghìn client cùng gửi lại ngay lập tức, server đang yếu sẽ bị dồn thêm tải và sập hẳn. Cách làm chuẩn: mỗi lần thử lại thì chờ lâu gấp đôi lần trước (<span class="kw">exponential backoff</span>: 0,1 giây, 0,2, 0,4, 0,8...), và chọn ngẫu nhiên thời gian chờ trong khoảng đó (<span class="kw">jitter</span>) để các client tản ra.</p>
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">python</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com"># Exponential backoff + full jitter — chuẩn cho retry</span>&#10;<span class="c-key">import</span> random, time&#10;&#10;<span class="c-key">def</span> <span class="c-fn">retry_with_backoff</span>(fn, max_attempts=<span class="c-num">5</span>, base=<span class="c-num">0.1</span>, cap=<span class="c-num">10</span>):&#10;    <span class="c-key">for</span> attempt <span class="c-key">in</span> range(max_attempts):&#10;        <span class="c-key">try</span>:&#10;            <span class="c-key">return</span> fn()&#10;        <span class="c-key">except</span> TransientError:&#10;            <span class="c-key">if</span> attempt == max_attempts - <span class="c-num">1</span>:&#10;                <span class="c-key">raise</span>&#10;            <span class="c-com"># full jitter: sleep ngẫu nhiên trong [0, exp]</span>&#10;            exp = min(cap, base * <span class="c-num">2</span> ** attempt)&#10;            sleep = random.uniform(<span class="c-num">0</span>, exp)&#10;            time.sleep(sleep)&#10;&#10;<span class="c-com"># Không có jitter → tất cả client retry cùng lúc → thundering herd</span>&#10;<span class="c-com"># Có jitter → tải trải đều theo thời gian</span></code></pre>
+          <pre><code><span class="c-com"># Exponential backoff + full jitter</span>&#10;<span class="c-key">import</span> random, time&#10;&#10;<span class="c-key">class</span> <span class="c-fn">TransientError</span>(Exception):&#10;    <span class="c-str">"""Lỗi tạm thời, thử lại có thể thành công (timeout, server bận...)"""</span>&#10;&#10;<span class="c-key">def</span> <span class="c-fn">retry_with_backoff</span>(fn, max_attempts=<span class="c-num">5</span>, base=<span class="c-num">0.1</span>, cap=<span class="c-num">10</span>):&#10;    <span class="c-key">for</span> attempt <span class="c-key">in</span> range(max_attempts):&#10;        <span class="c-key">try</span>:&#10;            <span class="c-key">return</span> fn()&#10;        <span class="c-key">except</span> TransientError:&#10;            <span class="c-key">if</span> attempt == max_attempts - <span class="c-num">1</span>:&#10;                <span class="c-key">raise</span>  <span class="c-com"># hết số lần thử, báo lỗi ra ngoài</span>&#10;            <span class="c-com"># thời gian chờ tối đa tăng gấp đôi mỗi lần: 0.1, 0.2, 0.4... nhưng không quá cap</span>&#10;            max_wait = min(cap, base * <span class="c-num">2</span> ** attempt)&#10;            <span class="c-com"># full jitter: chờ một khoảng ngẫu nhiên trong [0, max_wait]</span>&#10;            time.sleep(random.uniform(<span class="c-num">0</span>, max_wait))&#10;&#10;<span class="c-com"># Không có jitter: mọi client thử lại cùng lúc, tạo các đợt tải dồn dập</span>&#10;<span class="c-com"># Có jitter: các lần thử lại tản ra theo thời gian</span></code></pre>
+        </div>
+        <p>Chỉ retry những lỗi tạm thời. Lỗi do dữ liệu gửi lên sai (như mã 400) thì gửi lại bao nhiêu lần cũng vẫn sai. Và nếu thao tác có tác dụng phụ, như trừ tiền, retry có thể làm nó chạy hai lần: cần idempotency key (bài 4.6).</p>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Latency là một request mất bao lâu; throughput là mỗi giây xử lý được bao nhiêu request. Gần chạm trần throughput thì latency tăng vọt.</li>
+              <li>Đo latency bằng percentile (P50, P99), không bằng trung bình.</li>
+              <li>Gọi nhiều service cùng lúc thì tail latency của từng service cộng dồn thành vấn đề lớn.</li>
+              <li>Retry với exponential backoff và jitter, chỉ retry lỗi tạm thời, và cẩn thận với thao tác có tác dụng phụ.</li>
+            </ul>
+          </div>
         </div>
