@@ -1,28 +1,30 @@
 ---
 title: "Distributed lock — và vì sao nó thường sai"
-description: "Distributed lock là một trong những thứ bị implement sai nhiều nhất. Vấn đề không phải ở SETNX mà ở chỗ: bạn không biết mình còn giữ lock hay không."
+description: "Distributed lock là một trong những thứ bị cài đặt sai nhiều nhất. Vấn đề không nằm ở lệnh SETNX, mà ở chỗ: bạn không bao giờ chắc mình còn đang giữ lock hay không."
 module: 4
 order: 7
 num: "4.7"
 sectionId: "locks"
 ---
-<p>Distributed lock là một trong những thứ bị implement sai nhiều nhất. Vấn đề không phải ở <code>SETNX</code> mà ở chỗ: <span class="kw-r">bạn không biết mình còn giữ lock hay không</span>.</p>
+<p>Trong một chương trình, khi nhiều thread cùng sửa một dữ liệu, ta dùng <strong>lock</strong> (khoá, hay mutex): thread nào giữ khoá mới được làm, các thread khác phải chờ. <span class="kw">Distributed lock</span> (khoá phân tán) mang ý tưởng đó sang nhiều máy: chỉ một trong nhiều server được làm một việc tại một thời điểm, ví dụ chỉ một server chạy job gửi email hằng đêm.</p>
+        <p>Vì một máy giữ khoá có thể chết mà không bao giờ trả khoá, khoá phân tán gần như luôn có <span class="kw">thời hạn</span> (TTL, hay lease): hết hạn thì khoá tự mở. Giống thẻ phòng khách sạn: hết giờ trả phòng thì thẻ tự vô hiệu, dù bạn vẫn đang cầm. Chính thời hạn này sinh ra vấn đề lớn nhất: <span class="kw-r">bạn không bao giờ chắc mình còn đang giữ lock hay không</span>.</p>
 
-        <h3>Phiên bản sai nhất — nhưng phổ biến nhất</h3>
+        <h3>Phiên bản sai nhất, nhưng phổ biến nhất</h3>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">PSEUDOCODE</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">// ✗ SAI: ba lỗi cùng lúc</span>&#10;<span class="c-key">if</span> redis.setnx(lock_key, <span class="c-str">"1"</span>):          <span class="c-com">// 1. không có TTL → deadlock nếu crash</span>&#10;    do_work()                            <span class="c-com">// 2. có thể chạy lâu hơn TTL</span>&#10;    redis.del(lock_key)                  <span class="c-com">// 3. xoá lock của NGƯỜI KHÁC</span></code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Pseudocode</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">// ✗ SAI: ba lỗi cùng lúc</span>&#10;<span class="c-key">if</span> redis.setnx(lock_key, <span class="c-str">"1"</span>):     <span class="c-com">// 1. không có TTL → server crash là khoá bị giữ mãi</span>&#10;    do_work()                       <span class="c-com">// 2. kể cả có TTL, việc có thể chạy lâu hơn TTL</span>&#10;    redis.del(lock_key)             <span class="c-com">// 3. có thể xoá nhầm khoá của NGƯỜI KHÁC</span></code></pre>
         </div>
-        <p>Lỗi thứ ba là nghiêm trọng nhất. Kịch bản: client A lấy lock với TTL 10s, bị GC pause 15s, lock hết hạn, client B lấy lock, A tỉnh dậy và gọi <code>DEL</code> → <strong>xoá lock của B</strong>. Bây giờ cả A và B đều tin mình giữ lock.</p>
+        <p>Lỗi thứ ba nguy hiểm nhất. Kịch bản: client A lấy lock với TTL 10 giây, rồi bị dừng 15 giây, ví dụ vì <em>GC pause</em> (chương trình tạm dừng toàn bộ để dọn bộ nhớ) hoặc máy ảo bị treo. Lock hết hạn, client B lấy được lock và bắt đầu làm việc. A chạy tiếp, làm xong và gọi <code>DEL</code>, tức là <strong>xoá lock của B</strong>. Client C thấy lock trống nên lấy luôn, giờ B và C cùng làm một việc.</p>
+        <p>Cách sửa: lấy lock bằng một lệnh atomic có TTL, gắn giá trị ngẫu nhiên riêng cho mỗi lần lấy, và chỉ xoá khi giá trị đó vẫn là của mình. Phần kiểm tra và xoá phải nằm trong một script Lua để Redis chạy liền một mạch, không bị request khác chen vào giữa:</p>
 
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">LUA</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">-- ✓ ĐÚNG hơn: TTL + kiểm tra owner khi xoá (atomic bằng Lua)</span>&#10;<span class="c-com">-- Acquire: SET key value NX PX 10000</span>&#10;<span class="c-com">--   value = UUID của lần acquire này (fencing token)</span>&#10;&#10;<span class="c-com">-- Release: chỉ xoá nếu value khớp</span>&#10;<span class="c-key">if</span> redis.call(<span class="c-str">"GET"</span>, KEYS[<span class="c-num">1</span>]) == ARGV[<span class="c-num">1</span>] <span class="c-key">then</span>&#10;  <span class="c-key">return</span> redis.call(<span class="c-str">"DEL"</span>, KEYS[<span class="c-num">1</span>])&#10;<span class="c-key">else</span>&#10;  <span class="c-key">return</span> <span class="c-num">0</span>   <span class="c-com">-- không phải lock của mình, không xoá</span>&#10;<span class="c-key">end</span>&#10;&#10;<span class="c-com">-- Extend (watchdog): chỉ gia hạn nếu vẫn là owner</span>&#10;<span class="c-key">if</span> redis.call(<span class="c-str">"GET"</span>, KEYS[<span class="c-num">1</span>]) == ARGV[<span class="c-num">1</span>] <span class="c-key">then</span>&#10;  <span class="c-key">return</span> redis.call(<span class="c-str">"PEXPIRE"</span>, KEYS[<span class="c-num">1</span>], ARGV[<span class="c-num">2</span>])&#10;<span class="c-key">end</span>&#10;<span class="c-key">return</span> <span class="c-num">0</span></code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Lua — chạy trong Redis</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">-- Lấy lock (một lệnh atomic, có TTL 10 giây):</span>&#10;<span class="c-com">--   SET lock_key &lt;giá trị ngẫu nhiên&gt; NX PX 10000</span>&#10;<span class="c-com">-- Giá trị ngẫu nhiên (ví dụ UUID) để nhận ra ai là chủ lock.</span>&#10;<span class="c-com">-- Lưu ý: nó KHÔNG phải fencing token, vì không tăng dần.</span>&#10;&#10;<span class="c-com">-- Trả lock: chỉ xoá nếu giá trị vẫn là của mình</span>&#10;<span class="c-key">if</span> redis.call(<span class="c-str">"GET"</span>, KEYS[<span class="c-num">1</span>]) == ARGV[<span class="c-num">1</span>] <span class="c-key">then</span>&#10;  <span class="c-key">return</span> redis.call(<span class="c-str">"DEL"</span>, KEYS[<span class="c-num">1</span>])&#10;<span class="c-key">else</span>&#10;  <span class="c-key">return</span> <span class="c-num">0</span>   <span class="c-com">-- không phải lock của mình, không xoá</span>&#10;<span class="c-key">end</span>&#10;&#10;<span class="c-com">-- Gia hạn (script riêng, một "watchdog" gọi định kỳ khi việc còn đang chạy):</span>&#10;<span class="c-key">if</span> redis.call(<span class="c-str">"GET"</span>, KEYS[<span class="c-num">1</span>]) == ARGV[<span class="c-num">1</span>] <span class="c-key">then</span>&#10;  <span class="c-key">return</span> redis.call(<span class="c-str">"PEXPIRE"</span>, KEYS[<span class="c-num">1</span>], ARGV[<span class="c-num">2</span>])&#10;<span class="c-key">end</span>&#10;<span class="c-key">return</span> <span class="c-num">0</span></code></pre>
         </div>
 
-        <h3>Nhưng ngay cả vậy vẫn chưa đủ — cần fencing</h3>
-        <p>Vấn đề còn lại: A giữ lock, bị pause, lock hết hạn, B lấy lock và bắt đầu ghi. A tỉnh dậy <em>vẫn đang trong <code>do_work()</code></em> và cũng ghi. Lua script không cứu được vì A không gọi release — nó đang ghi dữ liệu.</p>
-        <p>Giải pháp duy nhất đúng: <span class="kw">fencing token</span>. Mỗi lần acquire cấp một số tăng dần. Mọi write gửi kèm số đó; storage từ chối write có số nhỏ hơn số lớn nhất đã thấy.</p>
+        <h3>Vẫn chưa đủ: cần fencing token</h3>
+        <p>Vấn đề còn lại: A giữ lock, bị dừng, lock hết hạn, B lấy lock và bắt đầu ghi. A chạy tiếp và vẫn đang ở giữa <code>do_work()</code>, nên cũng ghi. Script Lua ở trên không cứu được, vì A chưa hề gọi trả lock: nó đang ghi dữ liệu, và nó không biết mình đã mất lock. Watchdog gia hạn cũng không cứu được, vì trong lúc A bị dừng thì watchdog của A cũng bị dừng.</p>
+        <p>Giải pháp đúng: <span class="kw">fencing token</span>. Mỗi lần cấp lock, dịch vụ khoá trả kèm một <strong>số tăng dần</strong> (33, 34, 35…). Mọi lần ghi dữ liệu đều gửi kèm số đó, và nơi lưu dữ liệu nhớ số lớn nhất đã thấy, <strong>từ chối</strong> mọi lần ghi mang số nhỏ hơn. etcd và ZooKeeper cấp được số như vậy: etcd có <em>revision</em> tăng dần cho mỗi thay đổi, ZooKeeper có số thứ tự của node.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 330" role="img" aria-label="Minh hoạ fencing token ngăn client cũ ghi dữ liệu sau khi lock hết hạn">
@@ -51,7 +53,7 @@ sectionId: "locks"
             <text x="655" y="68" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">B lấy lock, token=34</text>
 
             <rect x="40" y="110" width="350" height="36" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="215" y="132" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">A ghi với token=33 → storage CHẤP NHẬN (33 &gt; 0)</text>
+            <text x="215" y="132" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">A ghi với token=33 → storage CHẤP NHẬN, max_token=33</text>
 
             <rect x="390" y="110" width="350" height="36" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="565" y="132" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">B ghi với token=34 → CHẤP NHẬN, max_token=34</text>
@@ -62,30 +64,31 @@ sectionId: "locks"
             <rect x="16" y="216" width="352" height="98" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="34" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Storage phải kiểm tra token</text>
             <text x="34" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Đây mới là điều thật sự bảo vệ.</text>
-            <text x="34" y="278" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Redis/etcd chỉ giữ lock; quyết định</text>
-            <text x="34" y="294" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">từ chối nằm ở tầng ghi dữ liệu.</text>
+            <text x="34" y="278" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Dịch vụ khoá chỉ cấp lock và token; việc</text>
+            <text x="34" y="294" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">từ chối ghi nằm ở nơi lưu dữ liệu.</text>
 
             <rect x="384" y="216" width="360" height="98" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="402" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Thực tế dễ dùng hơn</text>
             <text x="402" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Dùng conditional write: UPDATE ... WHERE</text>
             <text x="402" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">version = 5. Không khớp → không ghi.</text>
-            <text x="402" y="292" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Đây là optimistic lock — đơn giản và</text>
+            <text x="402" y="292" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Đây là optimistic lock: đơn giản và</text>
             <text x="402" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">an toàn hơn nhiều so với distributed lock.</text>
           </svg>
-          <div class="diagram-cap">Hình 4.8 — Fencing token: lock chỉ là tối ưu hoá, tính đúng đắn nằm ở tầng storage</div>
+          <div class="diagram-cap">Hình 4.8 — Fencing token: lock chỉ giảm việc trùng lặp, tính đúng đắn nằm ở nơi lưu dữ liệu</div>
         </div>
 
         <h3>Khi nào thật sự cần distributed lock</h3>
+        <p>Nhiều trường hợp tưởng cần lock nhưng thực ra có cách đơn giản và an toàn hơn:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Nhu cầu</th><th>Nên dùng</th><th>Không nên dùng lock</th></tr></thead>
+            <thead><tr><th>Nhu cầu</th><th>Nên dùng</th><th>Không nên dùng lock vì</th></tr></thead>
             <tbody>
-              <tr><td>Chỉ một worker chạy cron job</td><td>Lock + lease (etcd/SQL <code>FOR UPDATE SKIP LOCKED</code>)</td><td>—</td></tr>
-              <tr><td>Tránh 2 request xử lý cùng order</td><td><span class="kw-g">Conditional UPDATE / unique constraint</span></td><td>Distributed lock — chậm và có thể sai</td></tr>
-              <tr><td>Tăng counter an toàn</td><td>Atomic increment (Redis INCR / SQL <code>+1</code>)</td><td>Lock — thừa và chậm</td></tr>
-              <tr><td>Đảm bảo tuần tự giữa nhiều node</td><td>Partition theo key + single consumer (Kafka)</td><td>Lock — không đảm bảo được thứ tự</td></tr>
-              <tr><td>Bầu leader</td><td>Raft lease (etcd election API)</td><td>Redis SETNX — không an toàn dưới partition</td></tr>
-              <tr><td>Chống trùng khi tạo resource</td><td>Unique index + bắt lỗi duplicate</td><td>Check-then-act với lock</td></tr>
+              <tr><td>Chỉ một worker chạy một cron job</td><td>Lock có lease (etcd), hoặc lấy việc từ bảng bằng <code>SELECT ... FOR UPDATE SKIP LOCKED</code></td><td>Đây đúng là chỗ hợp dùng lock; chỉ cần job chạy trùng một lần cũng không gây hại</td></tr>
+              <tr><td>Tránh hai request cùng xử lý một đơn</td><td><span class="kw-g">UPDATE có điều kiện</span> hoặc unique constraint</td><td>Distributed lock chậm hơn và vẫn có thể sai</td></tr>
+              <tr><td>Tăng bộ đếm an toàn</td><td>Tăng atomic: <code>INCR</code> của Redis, <code>SET n = n + 1</code> trong SQL</td><td>Thừa và chậm</td></tr>
+              <tr><td>Xử lý tuần tự các sự kiện của cùng một đối tượng</td><td>Chia partition theo key, mỗi partition một consumer (Kafka, bài 2.5)</td><td>Lock chỉ chặn chạy song song, không đảm bảo đúng thứ tự</td></tr>
+              <tr><td>Bầu leader</td><td>API election của etcd (dựa trên Raft, bài 4.3)</td><td>Redis <code>SETNX</code> không an toàn khi mạng bị chia cắt</td></tr>
+              <tr><td>Không tạo trùng tài nguyên (ví dụ username)</td><td>Unique index + bắt lỗi trùng</td><td>"Kiểm tra rồi mới tạo" kèm lock vừa chậm vừa dễ sai</td></tr>
             </tbody>
           </table>
         </div>
@@ -93,7 +96,21 @@ sectionId: "locks"
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Redlock — và tại sao nó gây tranh cãi</div>
-            <p>Redlock cố làm lock an toàn bằng cách lấy lock trên N/2+1 Redis độc lập. Martin Kleppmann đã chỉ ra nó vẫn không an toàn khi có clock drift, GC pause, hoặc network delay — vì không có fencing token thì client cũ vẫn ghi được. Antirez (tác giả Redis) phản biện rằng Redlock có dùng thời gian lấy lock để phát hiện. Kết luận thực dụng cho phỏng vấn: <strong>đừng dùng distributed lock để bảo vệ tính đúng đắn của dữ liệu</strong>. Dùng nó như một tối ưu hoá (giảm việc trùng lặp), còn tính đúng đắn đặt ở tầng storage bằng conditional write, unique constraint, hoặc fencing token. Nếu bạn nói được câu này trong phỏng vấn, đó là dấu hiệu rất tốt.</p>
+            <div class="callout-title">Redlock, và vì sao nó gây tranh cãi</div>
+            <p>Redlock là thuật toán lấy lock trên đa số của N máy Redis độc lập (thường N = 5) để chịu được một vài máy Redis chết. Martin Kleppmann (tác giả cuốn <em>Designing Data-Intensive Applications</em>) chỉ ra rằng nó vẫn không an toàn khi có GC pause, mạng chậm hoặc đồng hồ các máy lệch nhau, vì không có fencing token thì client cũ vẫn ghi được. Antirez (tác giả Redis) phản biện rằng vấn đề tạm dừng xảy ra với mọi loại lock có thời hạn, và Redlock chỉ cần giả định đồng hồ các máy không lệch quá nhiều.</p>
+            <p>Kết luận thực dụng: <strong>đừng dựa vào distributed lock để bảo vệ tính đúng đắn của dữ liệu</strong>. Dùng lock như một cách giảm việc trùng lặp, còn tính đúng đắn đặt ở nơi lưu dữ liệu bằng UPDATE có điều kiện, unique constraint, hoặc fencing token. Nói được điều này trong phỏng vấn là một dấu hiệu rất tốt.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Lock phân tán luôn có thời hạn, nên client có thể mất lock mà không biết (GC pause, máy treo, mạng chậm).</li>
+              <li>Lấy lock bằng <code>SET ... NX PX</code> với giá trị riêng; trả lock bằng script kiểm tra chủ rồi mới xoá.</li>
+              <li>Muốn an toàn thật sự cần fencing token: số tăng dần, nơi lưu dữ liệu từ chối số cũ.</li>
+              <li>Thường có cách đơn giản hơn lock: UPDATE có điều kiện, unique index, tăng atomic, partition theo key.</li>
+            </ul>
           </div>
         </div>

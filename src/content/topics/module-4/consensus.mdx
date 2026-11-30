@@ -1,103 +1,158 @@
 ---
 title: "Raft — consensus giải thích bằng ví dụ"
-description: "Consensus là bài toán: N node phải đồng ý về một chuỗi giá trị, ngay cả khi một số node chết. Raft làm được điều đó và được thiết kế để con người hiểu được (khác Paxos)."
+description: "Consensus là bài toán làm cho nhiều node đồng ý về cùng một chuỗi giá trị, ngay cả khi một số node chết. Raft giải bài toán này và được thiết kế để con người dễ hiểu hơn Paxos. etcd, Consul, CockroachDB và Kafka KRaft đều dùng Raft."
 module: 4
 order: 3
 num: "4.3"
 sectionId: "consensus"
 ---
-<p>Consensus là bài toán: <em>N node phải đồng ý về một chuỗi giá trị, ngay cả khi một số node chết</em>. Raft làm được điều đó và được thiết kế để con người hiểu được (khác Paxos). Hiểu Raft, bạn hiểu cách etcd giữ cluster state, cách CockroachDB giữ transaction, và cách Kubernetes chọn leader.</p>
+<p><span class="kw">Consensus</span> (đồng thuận) là bài toán: <em>N node phải đồng ý về cùng một chuỗi giá trị, ngay cả khi một số node chết hoặc mạng chập chờn</em>. Nghe trừu tượng, nhưng nó nằm dưới rất nhiều thứ bạn đã gặp: chọn leader cho database (bài 3.4), khoá phân tán (bài 4.7), kho cấu hình mà cả cluster tin tưởng.</p>
+        <p>Hình dung năm người bạn chọn quán ăn qua nhóm chat, nhưng tin nhắn có thể đến muộn hoặc mất, và có người bất chợt mất sóng. Họ cần một quy tắc để cuối cùng <strong>cả nhóm chốt cùng một quán</strong>, không ai đi nhầm chỗ. Cách làm của Raft: bầu một người làm trưởng nhóm (leader); trưởng nhóm đề xuất, và một đề xuất được chốt khi <strong>quá nửa nhóm</strong> (đa số, majority) đã ghi nhận.</p>
+        <p>Raft được Diego Ongaro và John Ousterhout công bố năm 2014, với mục tiêu dễ hiểu hơn Paxos (thuật toán kinh điển nhưng nổi tiếng khó). Hiểu Raft, bạn hiểu cách <strong>etcd</strong> giữ trạng thái của Kubernetes, cách <strong>CockroachDB</strong> nhân bản từng vùng dữ liệu, và cách <strong>Kafka KRaft</strong> quản lý metadata.</p>
+
+        <h3>Ý tưởng cốt lõi: replicated log</h3>
+        <p>Mỗi node giữ một <span class="kw">log</span>: danh sách lệnh đánh số thứ tự, ví dụ <code>1: SET x=1</code>, <code>2: SET y=7</code>, <code>3: DEL x</code>. Nếu mọi node có <strong>cùng một log</strong> và thực hiện lệnh theo <strong>cùng thứ tự</strong>, chúng sẽ đi đến cùng một trạng thái. Đây gọi là <em>replicated state machine</em>. Việc của Raft chỉ là giữ cho các log giống nhau, kể cả khi có node chết.</p>
 
         <h3>Ba trạng thái, một nhiệm kỳ</h3>
         <ul class="list-bullet">
-          <li><strong>Follower:</strong> nhận log từ leader, trả lời request vote. Trạng thái mặc định.</li>
-          <li><strong>Candidate:</strong> hết election timeout mà không nghe leader → tự tăng <code>term</code>, xin vote.</li>
-          <li><strong>Leader:</strong> nhận đa số vote → gửi heartbeat, nhận mọi write, replicate log.</li>
+          <li><strong>Follower</strong> (người theo): trạng thái mặc định. Nhận log từ leader, trả lời khi có người xin phiếu.</li>
+          <li><strong>Candidate</strong> (ứng viên): follower chờ quá lâu mà không nghe tin từ leader (hết <em>election timeout</em>) thì tự ứng cử: tăng số nhiệm kỳ lên 1, bỏ phiếu cho mình và xin phiếu các node khác.</li>
+          <li><strong>Leader</strong> (người dẫn đầu): nhận được phiếu của đa số. Nhận mọi lệnh ghi từ client, chép log sang follower, và gửi <em>heartbeat</em> (tín hiệu "tôi vẫn sống") định kỳ để không ai tranh cử.</li>
         </ul>
-        <p>Mọi message đều mang <code>term</code>. Node nhận message có term nhỏ hơn → từ chối và trả về term hiện tại. Node thấy term lớn hơn → cập nhật và trở thành follower. Đây là cơ chế duy nhất để loại bỏ leader cũ mà không cần đồng hồ chung.</p>
+        <p>Thời gian được chia thành các <span class="kw">term</span> (nhiệm kỳ) đánh số 1, 2, 3… Mỗi term bắt đầu bằng một cuộc bầu cử. Mọi message đều mang số term của người gửi:</p>
+        <ul class="list-bullet">
+          <li>Nhận message có term <em>nhỏ hơn</em> của mình: từ chối, và báo lại term hiện tại.</li>
+          <li>Thấy term <em>lớn hơn</em> của mình: cập nhật term và lập tức trở thành follower.</li>
+        </ul>
+        <p>Nhờ vậy, một leader cũ bị cô lập lâu rồi quay lại sẽ tự biết mình đã hết nhiệm kỳ, mà không cần đồng hồ chung giữa các máy.</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 430" role="img" aria-label="Quá trình bầu leader Raft từ follower qua candidate sang leader với yêu cầu vote và heartbeat">
+          <svg viewBox="0 0 760 356" role="img" aria-label="State machine của Raft với ba trạng thái follower, candidate, leader và các chuyển tiếp giữa chúng, cùng cơ chế nhân bản log và điều kiện commit">
             <defs>
               <marker id="m4c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
+              <marker id="m4c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="#ef4444"/>
+              </marker>
             </defs>
-            <rect x="270" y="16" width="220" height="62" rx="10" fill="#dbeeff" stroke="#151515" stroke-width="2"/>
-            <text x="380" y="42" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">FOLLOWER</text>
-            <text x="380" y="62" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">election timeout 150–300ms</text>
+            <text x="20" y="20" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Ba trạng thái của một node Raft</text>
 
-            <rect x="540" y="176" width="200" height="62" rx="10" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="640" y="202" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">CANDIDATE</text>
-            <text x="640" y="222" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">term++, xin vote</text>
+            <rect x="20" y="72" width="170" height="64" rx="10" fill="#dbeeff" stroke="#151515" stroke-width="2"/>
+            <text x="105" y="100" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">FOLLOWER</text>
+            <text x="105" y="120" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">nghe theo leader</text>
 
-            <rect x="270" y="176" width="220" height="62" rx="10" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="380" y="202" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">LEADER</text>
-            <text x="380" y="222" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">heartbeat mỗi 50ms</text>
+            <rect x="295" y="72" width="170" height="64" rx="10" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="380" y="100" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">CANDIDATE</text>
+            <text x="380" y="120" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">term + 1, xin phiếu</text>
 
-            <rect x="20" y="176" width="200" height="62" rx="10" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="120" y="202" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">TIMEOUT</text>
-            <text x="120" y="222" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">bầu lại, jitter tránh</text>
+            <rect x="570" y="72" width="170" height="64" rx="10" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="655" y="100" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">LEADER</text>
+            <text x="655" y="120" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">nhận ghi, gửi heartbeat</text>
 
-            <path d="M270,52 C240,80 200,120 160,174" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4c)"/>
-            <text x="196" y="106" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">không nghe heartbeat</text>
+            <path d="M190,92 L293,92" stroke="#505a68" stroke-width="2" marker-end="url(#m4c)"/>
+            <text x="242" y="84" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">① hết timeout</text>
 
-            <path d="M220,196 L268,200" stroke="#505a68" stroke-width="2" marker-end="url(#m4c)"/>
-            <text x="244" y="186" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">đa số vote</text>
+            <path d="M465,92 L568,92" stroke="#505a68" stroke-width="2" marker-end="url(#m4c)"/>
+            <text x="517" y="84" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">② đa số phiếu</text>
 
-            <path d="M490,207 L538,207" stroke="#505a68" stroke-width="2" marker-end="url(#m4c)"/>
-            <text x="514" y="197" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">3/5 vote</text>
+            <path d="M295,118 L192,118" stroke="#505a68" stroke-width="2" marker-end="url(#m4c)"/>
+            <text x="242" y="152" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">③ thấy leader / term cao hơn</text>
 
-            <path d="M380,176 L378,80" stroke="#10b981" stroke-width="2" marker-end="url(#m4c)"/>
-            <text x="392" y="128" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">heartbeat (giữ follower)</text>
+            <path d="M355,72 C355,40 405,40 405,70" fill="none" stroke="#b45309" stroke-width="2" marker-end="url(#m4c)"/>
+            <text x="380" y="38" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#b45309">④ hết giờ mà chưa đủ phiếu → bầu lại</text>
 
-            <path d="M640,238 C640,280 500,290 440,290" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m4c)"/>
-            <text x="500" y="306" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">không đủ vote → timeout → bầu lại</text>
+            <path d="M655,136 C655,196 105,196 105,138" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m4c2)"/>
+            <text x="380" y="200" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#ef4444">⑤ leader thấy term cao hơn → trở về follower</text>
 
-            <rect x="20" y="326" width="356" height="88" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="38" y="348" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Log replication: cơ chế cốt lõi</text>
-            <text x="38" y="368" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">AppendEntries(term, prevIndex, prevTerm,</text>
-            <text x="38" y="382" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">  entries[], commitIndex)</text>
-            <text x="38" y="400" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Follower từ chối nếu prevTerm lệch → leader lùi lại sửa.</text>
+            <text x="20" y="226" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Leader gửi heartbeat định kỳ (bài báo Raft ví dụ 50 ms; etcd mặc định 100 ms). Election timeout của mỗi node được chọn ngẫu nhiên</text>
+            <text x="20" y="241" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">(bài báo ví dụ 150–300 ms; etcd mặc định 1.000 ms) để các node không cùng lúc ứng cử.</text>
 
-            <rect x="388" y="326" width="356" height="88" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="406" y="348" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Commit khi nào?</text>
-            <text x="406" y="368" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Khi entry đã được ghi bởi đa số node VÀ</text>
-            <text x="406" y="384" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">ít nhất 1 entry của term hiện tại cũng vậy.</text>
-            <text x="406" y="402" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Chỉ đếm đa số là chưa đủ — đây là bug kinh điển.</text>
+            <rect x="20" y="256" width="356" height="88" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="38" y="278" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Nhân bản log (AppendEntries)</text>
+            <text x="38" y="296" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">AppendEntries(term, prevLogIndex, prevLogTerm,</text>
+            <text x="114" y="309" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">entries[], leaderCommit)</text>
+            <text x="38" y="325" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Follower kiểm tra entry ngay trước đó có khớp không.</text>
+            <text x="38" y="338" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Không khớp → từ chối, leader lùi lại một bước và gửi bù.</text>
+
+            <rect x="388" y="256" width="352" height="88" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="406" y="278" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Khi nào một entry được commit?</text>
+            <text x="406" y="296" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Khi leader đã chép nó lên đa số node (tính cả leader).</text>
+            <text x="406" y="312" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Leader chỉ đếm đa số cho entry của term hiện tại;</text>
+            <text x="406" y="328" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">entry của term cũ được commit kèm theo lúc đó.</text>
           </svg>
-          <div class="diagram-cap">Hình 4.3 — Raft: state machine với term làm bộ lọc thời gian và majority làm thẩm quyền</div>
+          <div class="diagram-cap">Hình 4.3 — Raft: ba trạng thái, term dùng để loại leader cũ, đa số phiếu trao quyền làm leader</div>
         </div>
 
-        <h3>Bốn luật bất biến của Raft</h3>
+        <h3>Bầu leader: ai được bỏ phiếu cho ai?</h3>
+        <p>Một node chỉ bỏ phiếu cho candidate khi đủ cả ba điều kiện:</p>
         <ol class="list-num">
-          <li><strong>Election Safety:</strong> mỗi term có tối đa 1 leader. Suy ra từ việc mỗi node vote 1 lần/term và cần đa số.</li>
-          <li><strong>Leader Append-Only:</strong> leader không bao giờ sửa hay xoá entry của mình, chỉ append.</li>
-          <li><strong>Log Matching:</strong> nếu hai log có cùng (index, term) thì mọi entry trước đó giống nhau. Đây là điều làm cho việc so sánh log trở nên đơn giản.</li>
-          <li><strong>Leader Completeness:</strong> nếu một entry đã commit ở term T thì mọi leader ở term &gt; T đều có entry đó. Suy ra từ điều kiện vote: candidate chỉ được vote nếu log của nó "ít nhất bằng" — nghĩa là không ai thiếu dữ liệu đã commit có thể thắng cử.</li>
+          <li>Term của candidate không nhỏ hơn term của mình.</li>
+          <li>Trong term này mình chưa bỏ phiếu cho ai khác. Mỗi node chỉ có <strong>một phiếu mỗi term</strong>, và phải ghi lựa chọn đó xuống disk trước khi trả lời, để khởi động lại cũng không bỏ phiếu lần hai.</li>
+          <li>Log của candidate <strong>ít nhất mới bằng</strong> log của mình: entry cuối của candidate có term lớn hơn, hoặc cùng term nhưng log dài bằng hoặc dài hơn.</li>
+        </ol>
+        <p>Điều kiện 3 rất quan trọng: một entry đã commit thì đã nằm trên đa số node; candidate muốn thắng cũng cần phiếu của đa số; hai nhóm đa số luôn có ít nhất một node chung, và node chung đó sẽ không bầu cho candidate thiếu entry. Vì vậy <strong>leader mới luôn có đủ mọi entry đã commit</strong>.</p>
+
+        <h3>Một lệnh ghi đi qua Raft như thế nào?</h3>
+        <p>Cluster 5 node, client gửi <code>SET x=5</code>:</p>
+        <ol class="list-num">
+          <li>Leader thêm lệnh vào log của mình, ví dụ ở vị trí 7, term 3.</li>
+          <li>Leader gửi <code>AppendEntries</code> chứa entry đó cho 4 follower.</li>
+          <li>Hai follower ghi xong và trả lời. Tính cả leader là 3/5 node, đã đủ đa số, nên entry 7 được <strong>commit</strong>.</li>
+          <li>Leader thực hiện lệnh (<code>x</code> thành 5) và trả lời client "thành công".</li>
+          <li>Ở heartbeat kế tiếp, leader báo "đã commit tới 7", các follower cũng thực hiện lệnh. Hai follower chậm sẽ được gửi bù sau.</li>
         </ol>
 
-        <h3>Ba vấn đề thực tế khi triển khai Raft</h3>
+        <h3>Bốn tính chất luôn đúng của Raft</h3>
+        <ol class="list-num">
+          <li><strong>Election Safety</strong>: mỗi term có tối đa một leader, vì mỗi node chỉ có một phiếu mỗi term và cần đa số mới thắng.</li>
+          <li><strong>Leader Append-Only</strong>: leader không bao giờ sửa hay xoá entry trong log của chính nó, chỉ thêm vào cuối.</li>
+          <li><strong>Log Matching</strong>: nếu hai log có entry cùng vị trí và cùng term, thì mọi entry trước đó cũng giống nhau. Nhờ vậy, so hai log chỉ cần so một entry.</li>
+          <li><strong>Leader Completeness</strong>: entry đã commit ở term T thì leader của mọi term sau T đều có nó. Có được nhờ điều kiện bỏ phiếu số 3 ở trên.</li>
+        </ol>
+
+        <h3>Ba vấn đề thực tế khi vận hành Raft</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Vấn đề</th><th>Triệu chứng</th><th>Giải pháp</th></tr></thead>
             <tbody>
-              <tr><td><strong>Split vote</strong></td><td>Nhiều candidate cùng tranh, không ai đủ đa số, bầu lại liên tục</td><td>Election timeout ngẫu nhiên (150–300ms) — jitter phá vỡ đối xứng</td></tr>
-              <tr><td><strong>Disruptive server</strong></td><td>Node bị network partition lâu, quay lại với term rất cao, phá cluster đang ổn định</td><td><strong>Pre-vote</strong>: hỏi "nếu tôi tranh cử, bạn có vote không?" trước khi thực sự tăng term. etcd bật mặc định</td></tr>
-              <tr><td><strong>Leader lease & stale read</strong></td><td>Leader cũ (đã bị partition) vẫn trả read vì nó tưởng mình là leader</td><td>Leader phải gia hạn lease bằng heartbeat đa số; read chỉ phục vụ khi còn lease. Hoặc dùng ReadIndex/lease read</td></tr>
+              <tr><td><strong>Split vote</strong> (chia phiếu)</td><td>Nhiều candidate cùng ứng cử, không ai đủ đa số, phải bầu lại liên tục</td><td>Election timeout ngẫu nhiên: node nào hết giờ trước thường thắng trước khi node khác kịp ứng cử</td></tr>
+              <tr><td><strong>Node gây rối</strong> (disruptive server)</td><td>Một node bị cô lập, liên tục tự ứng cử nên term tăng rất cao; khi quay lại, term cao đó buộc leader đang ổn định phải từ chức</td><td><strong>Pre-vote</strong>: trước khi tăng term, hỏi thử "nếu tôi ứng cử, bạn có bầu không?". Không ai đồng ý thì không tăng term. etcd bật mặc định từ v3.5</td></tr>
+              <tr><td><strong>Đọc dữ liệu cũ từ leader cũ</strong></td><td>Leader bị cô lập vẫn tưởng mình là leader và trả lời các lệnh đọc bằng dữ liệu cũ, trong khi phía bên kia đã có leader mới nhận ghi</td><td><strong>ReadIndex</strong>: trước khi trả lời đọc, leader gửi một vòng heartbeat để xác nhận đa số vẫn công nhận mình. Hoặc <strong>lease read</strong>: chỉ phục vụ đọc trong thời hạn lease, cách này nhanh hơn nhưng phụ thuộc vào việc đồng hồ các máy không lệch quá nhiều</td></tr>
             </tbody>
           </table>
         </div>
 
+        <p>Đoạn code minh hoạ phía candidate khi bắt đầu một cuộc bầu cử:</p>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">GO</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">// Vòng lặp bầu chọn — phần cốt lõi, đơn giản hoá</span>&#10;<span class="c-key">func</span> (n *Node) runElection() &#123;&#10;    n.state = Candidate&#10;    n.currentTerm++&#10;    votes := <span class="c-num">1</span> <span class="c-com">// tự bỏ phiếu cho mình</span>&#10;&#10;    <span class="c-key">for</span> _, peer := <span class="c-key">range</span> n.peers &#123;&#10;        <span class="c-key">go func</span>(p Peer) &#123;&#10;            resp := p.RequestVote(RequestVoteArgs&#123;&#10;                Term:         n.currentTerm,&#10;                CandidateID:  n.id,&#10;                LastLogIndex: n.log.LastIndex(),&#10;                LastLogTerm:  n.log.LastTerm(),&#10;            &#125;)&#10;            <span class="c-key">if</span> resp.Term &gt; n.currentTerm &#123;&#10;                n.becomeFollower(resp.Term) <span class="c-com">// có term mới hơn → nhường</span>&#10;                <span class="c-key">return</span>&#10;            &#125;&#10;            <span class="c-key">if</span> resp.VoteGranted &#123;&#10;                n.voteMu.Lock()&#10;                votes++&#10;                <span class="c-key">if</span> votes &gt; n.clusterSize/<span class="c-num">2</span> &amp;&amp; n.state == Candidate &#123;&#10;                    n.becomeLeader() <span class="c-com">// đa số → leader</span>&#10;                &#125;&#10;                n.voteMu.Unlock()&#10;            &#125;&#10;        &#125;(peer)&#10;    &#125;&#10;&#125;</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Go — minh hoạ, đã đơn giản hoá</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">// Bỏ qua: timer, gửi lại khi lỗi mạng, phía follower xử lý RequestVote</span>&#10;<span class="c-key">func</span> (n *Node) <span class="c-fn">startElection</span>() &#123;&#10;    n.mu.Lock()&#10;    n.state = Candidate&#10;    n.currentTerm++              <span class="c-com">// bắt đầu nhiệm kỳ mới</span>&#10;    n.votedFor = n.id            <span class="c-com">// tự bỏ phiếu cho mình</span>&#10;    n.<span class="c-fn">persist</span>()                  <span class="c-com">// ghi term + votedFor xuống disk trước khi gửi đi</span>&#10;    term := n.currentTerm&#10;    args := RequestVoteArgs&#123;&#10;        Term:         term,&#10;        CandidateID:  n.id,&#10;        LastLogIndex: n.log.<span class="c-fn">LastIndex</span>(),&#10;        LastLogTerm:  n.log.<span class="c-fn">LastTerm</span>(),&#10;    &#125;&#10;    n.mu.Unlock()&#10;&#10;    votes := <span class="c-num">1</span>&#10;    <span class="c-key">for</span> _, peer := <span class="c-key">range</span> n.peers &#123;&#10;        <span class="c-key">go func</span>(p Peer) &#123;&#10;            resp := p.<span class="c-fn">RequestVote</span>(args)&#10;            n.mu.Lock()&#10;            <span class="c-key">defer</span> n.mu.Unlock()&#10;            <span class="c-key">if</span> resp.Term &gt; n.currentTerm &#123;&#10;                n.<span class="c-fn">becomeFollower</span>(resp.Term) <span class="c-com">// có người ở term mới hơn → nhường</span>&#10;                <span class="c-key">return</span>&#10;            &#125;&#10;            <span class="c-key">if</span> n.state != Candidate || n.currentTerm != term &#123;&#10;                <span class="c-key">return</span>                    <span class="c-com">// cuộc bầu này đã cũ, bỏ qua kết quả</span>&#10;            &#125;&#10;            <span class="c-key">if</span> resp.VoteGranted &#123;&#10;                votes++&#10;                <span class="c-key">if</span> votes &gt; n.clusterSize/<span class="c-num">2</span> &#123;&#10;                    n.<span class="c-fn">becomeLeader</span>()     <span class="c-com">// đủ đa số → làm leader</span>&#10;                &#125;&#10;            &#125;&#10;        &#125;(peer)&#10;    &#125;&#10;&#125;</code></pre>
         </div>
+        <p>Trong thực tế, đừng tự viết Raft cho production: có rất nhiều chi tiết tinh tế (lưu trạng thái, snapshot, thay đổi thành viên cluster). Hãy dùng thư viện đã được kiểm chứng như <code>etcd/raft</code> hoặc <code>hashicorp/raft</code>, hoặc dùng luôn etcd, Consul, ZooKeeper.</p>
 
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Tại sao luôn dùng số node lẻ?</div>
-            <p>Với N=4, đa số là 3, nghĩa là chịu được 1 node chết — giống hệt N=3 nhưng tốn thêm 1 máy và làm tăng latency ghi (chờ nhiều ack hơn). N=5 chịu được 2 node chết. Vì vậy cấu hình chuẩn là 3 hoặc 5, không bao giờ 4 hay 6. Và <strong>đừng bao giờ</strong> đặt 3 node Raft trong 2 AZ: nếu AZ chứa 2 node chết, bạn mất quorum dù còn 1 node sống. Luôn trải trên 3 AZ, hoặc chấp nhận 2 AZ với 2+2+1 (và hiểu rằng mất AZ lớn là mất quorum).</p>
+            <div class="callout-title">Vì sao luôn dùng số node lẻ?</div>
+            <p>Với N = 4, đa số là 3, nên chỉ chịu được 1 node chết, giống hệt N = 3, nhưng tốn thêm một máy và mỗi lệnh ghi phải chờ nhiều xác nhận hơn. N = 5 chịu được 2 node chết. Vì vậy cấu hình chuẩn là 3 hoặc 5 node, không dùng 4 hay 6.</p>
+            <p>Cách chia node vào các AZ cũng quan trọng:</p>
+            <ul class="list-bullet">
+              <li><strong>Đừng</strong> đặt 3 node vào 2 AZ: nếu AZ chứa 2 node gặp sự cố, chỉ còn 1/3 node, mất đa số.</li>
+              <li>3 node thì trải đều trên 3 AZ; 5 node thì chia 2 + 2 + 1 trên 3 AZ. Mất bất kỳ AZ nào vẫn còn đa số.</li>
+              <li>Nếu chỉ có 2 data center, đặt thêm một node "trọng tài" ở địa điểm thứ ba, nếu không thì mất data center lớn hơn là mất đa số.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Raft giữ cho log ở mọi node giống nhau; cùng log, cùng thứ tự thì cùng trạng thái.</li>
+              <li>Một leader mỗi term, cần đa số phiếu; term cao hơn luôn thắng nên leader cũ tự lùi.</li>
+              <li>Entry được commit khi đã nằm trên đa số node; leader mới luôn có mọi entry đã commit.</li>
+              <li>Dùng 3 hoặc 5 node, trải trên 3 AZ, và dùng thư viện có sẵn thay vì tự viết.</li>
+            </ul>
           </div>
         </div>

@@ -1,88 +1,136 @@
 ---
 title: "Tám ngộ nhận chết người & mô hình lỗi"
-description: "Peter Deutsch đúc kết tám ngộ nhận mà mọi kỹ sư mới làm hệ phân tán đều mắc. Chúng không sai vì lý thuyết — chúng sai vì đúng 99% thời gian, và 1% còn lại tạo ra sự cố production."
+description: "Hệ phân tán là nhiều máy phối hợp với nhau qua mạng. Tám ngộ nhận về mạng mà các kỹ sư Sun Microsystems đúc kết vẫn gây sự cố đến hôm nay: chúng đúng 99% thời gian, và 1% còn lại tạo ra sự cố production."
 module: 4
 order: 1
 num: "4.1"
 sectionId: "fallacies"
 ---
-<p>Peter Deutsch đúc kết tám ngộ nhận mà mọi kỹ sư mới làm hệ phân tán đều mắc. Chúng không sai vì lý thuyết — chúng sai vì <span class="kw">đúng 99% thời gian</span>, và 1% còn lại tạo ra sự cố production.</p>
+<p>Một <span class="kw">hệ phân tán</span> (distributed system) là nhiều máy phối hợp với nhau qua mạng để làm một việc chung, ví dụ web server, database, cache và queue trong các module trước. Trên một máy, khi có gì hỏng thì thường là hỏng cả: chương trình crash, bạn thấy ngay. Trong hệ phân tán, điều khó nhất là <span class="kw-r">lỗi từng phần</span> (partial failure): một vài máy hỏng trong khi số còn lại vẫn chạy, và bạn thường <strong>không biết chắc</strong> chuyện gì đã xảy ra.</p>
+        <p>Hãy hình dung bạn gửi một request và không nhận được trả lời. Có ít nhất bốn khả năng, và từ phía người gửi trông chúng giống hệt nhau:</p>
+        <ul class="list-bullet">
+          <li>Request bị mất trên đường đi, server chưa hề nhận được.</li>
+          <li>Server nhận được nhưng đang chậm hoặc đã chết giữa chừng.</li>
+          <li>Server đã xử lý xong, nhưng câu trả lời bị mất trên đường về.</li>
+          <li>Câu trả lời vẫn đang trên đường, chỉ là đến muộn.</li>
+        </ul>
+        <p>Giống như gửi thư mà không thấy hồi âm: bạn không biết thư lạc, người nhận chưa đọc, hay thư trả lời đang trên đường. Mọi kỹ thuật trong Module 4 đều xoay quanh câu hỏi: <strong>làm sao hệ thống vẫn đúng khi không biết chắc điều gì đã xảy ra?</strong></p>
+
+        <h3>Tám ngộ nhận về mạng</h3>
+        <p>Vào thập niên 1990, L Peter Deutsch và các đồng nghiệp ở Sun Microsystems liệt kê những giả định sai mà kỹ sư mới làm hệ phân tán hay mắc; James Gosling bổ sung điều thứ tám. Các giả định này nguy hiểm vì chúng <span class="kw">đúng 99% thời gian</span>: chạy thử trên máy mình hay môi trường test thì mọi thứ ổn, đến production mới lộ ra.</p>
 
         <div class="table-wrap">
           <table>
             <thead><tr><th>#</th><th>Ngộ nhận</th><th>Thực tế</th><th>Hệ quả nếu tin</th></tr></thead>
             <tbody>
-              <tr><td>1</td><td>Mạng luôn tin cậy</td><td>Packet mất, trễ, nhân đôi, đảo thứ tự</td><td>Không có retry/idempotency → mất hoặc trùng dữ liệu</td></tr>
-              <tr><td>2</td><td>Latency bằng 0</td><td>Cross-AZ ~0,5ms, cross-region 50–200ms</td><td>Chatty API: 50 call × 5ms = 250ms chỉ để nói chuyện nội bộ</td></tr>
-              <tr><td>3</td><td>Băng thông vô hạn</td><td>1 Gbps = 125 MB/s; cross-AZ tính tiền</td><td>Broadcast lớn, fan-out không giới hạn, hoá đơn egress</td></tr>
-              <tr><td>4</td><td>Mạng an toàn</td><td>Zero trust: mọi traffic phải xác thực</td><td>Bị lateral movement sau khi một pod bị chiếm</td></tr>
-              <tr><td>5</td><td>Topology không đổi</td><td>Autoscaling, pod restart, IP đổi liên tục</td><td>Hard-code IP; DNS cache TTL dài gây lỗi sau deploy</td></tr>
-              <tr><td>6</td><td>Chỉ có một admin</td><td>Nhiều team, nhiều tool cùng đổi cấu hình</td><td>Cấu hình bị ghi đè, không ai biết ai đổi gì</td></tr>
-              <tr><td>7</td><td>Chi phí vận chuyển bằng 0</td><td>Serialization, egress, cross-AZ đều tốn</td><td>Chọn JSON cho 1M message/s thay vì Protobuf</td></tr>
-              <tr><td>8</td><td>Mạng đồng nhất</td><td>MTU, IPv6, proxy, TLS termination khác nhau</td><td>Bug chỉ xuất hiện ở một AZ hoặc sau một load balancer</td></tr>
+              <tr><td>1</td><td>Mạng luôn tin cậy</td><td>Gói tin (packet) có thể mất, đến trễ, bị gửi trùng hoặc đến sai thứ tự</td><td>Không retry thì mất dữ liệu; retry mà không có idempotency (bài 4.6) thì xử lý trùng, ví dụ trừ tiền hai lần</td></tr>
+              <tr><td>2</td><td>Latency bằng 0</td><td>Giữa hai AZ trong cùng region khoảng 1&nbsp;ms; giữa hai region cách xa nhau 50–200&nbsp;ms</td><td>API "nói nhiều" (chatty): gọi tuần tự 50 lần, mỗi lần 5&nbsp;ms, đã mất 250&nbsp;ms chỉ để các service nói chuyện với nhau</td></tr>
+              <tr><td>3</td><td>Băng thông vô hạn</td><td>Card mạng 1&nbsp;Gbps chỉ truyền được khoảng 125&nbsp;MB/s; dữ liệu đi giữa các AZ bị tính tiền</td><td>Gửi dữ liệu lớn cho mọi node cùng lúc làm nghẽn mạng; hoá đơn egress tăng vọt</td></tr>
+              <tr><td>4</td><td>Mạng an toàn</td><td>Kẻ tấn công có thể đã ở bên trong mạng nội bộ; cách làm hiện đại là <em>zero trust</em>: mọi request đều phải xác thực, kể cả từ nội bộ</td><td>Một máy bị chiếm, kẻ tấn công đi ngang sang các máy khác (lateral movement) vì không có gì chặn (bài 4.9)</td></tr>
+              <tr><td>5</td><td>Topology không đổi</td><td>Autoscaling, restart và deploy làm máy mới xuất hiện, máy cũ biến mất, địa chỉ IP đổi liên tục</td><td>Hard-code địa chỉ IP; cache DNS quá lâu nên vẫn gọi vào máy cũ sau khi deploy</td></tr>
+              <tr><td>6</td><td>Chỉ có một admin</td><td>Nhiều team, nhiều công cụ cùng thay đổi cấu hình</td><td>Cấu hình bị ghi đè lên nhau, không ai biết ai đổi gì; nên quản lý cấu hình bằng code và review</td></tr>
+              <tr><td>7</td><td>Chi phí vận chuyển bằng 0</td><td>Chuyển dữ liệu thành bytes (serialization), băng thông và phí egress đều tốn CPU và tiền</td><td>Dùng JSON cho 1 triệu message mỗi giây, trong khi định dạng nhị phân như Protobuf nhỏ và nhanh hơn nhiều</td></tr>
+              <tr><td>8</td><td>Mạng đồng nhất</td><td>Mỗi đoạn mạng có thể khác nhau về kích thước gói tối đa (MTU), IPv4/IPv6, proxy, nơi giải mã TLS</td><td>Bug chỉ xuất hiện ở một AZ, hoặc chỉ khi đi qua một load balancer nào đó</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Một vài thuật ngữ trong bảng: <strong>AZ</strong> (Availability Zone) là một hoặc vài data center độc lập về điện và mạng; nhiều AZ gần nhau tạo thành một <strong>region</strong> (ví dụ Singapore). <strong>Egress</strong> là dữ liệu đi ra khỏi một vùng mạng, thứ mà nhà cung cấp cloud tính tiền theo GB.</p>
 
-        <h3>Đồng hồ nói dối — ví dụ cụ thể nhất</h3>
-        <p>Hai node NTP sync. Node A có đồng hồ nhanh 30ms. Client ghi <code>x=1</code> vào A lúc <code>10:00:00.000</code> (giờ thật <code>09:59:59.970</code>), rồi ghi <code>x=2</code> vào B lúc <code>10:00:00.010</code> (giờ thật <code>10:00:00.010</code>). Dùng LWW theo timestamp: bản ghi <code>x=1</code> thắng dù nó xảy ra <em>trước</em>. Không có lỗi nào được báo — chỉ là dữ liệu sai.</p>
+        <h3>Đồng hồ cũng nói dối</h3>
+        <p>Một ngộ nhận không nằm trong danh sách nhưng gây nhiều bug không kém: "mọi máy có cùng giờ". Bài 0.8 đã giải thích chi tiết; đây là ví dụ ngắn. Máy A có đồng hồ chạy nhanh 30&nbsp;ms, máy B chạy đúng giờ:</p>
         <ul class="list-bullet">
-          <li><strong>Đồng hồ vật lý</strong> (wall clock) không đơn điệu: NTP chỉnh lùi được, VM live-migration làm nhảy, leap second. Không bao giờ dùng để sắp thứ tự event.</li>
-          <li><strong>Đồng hồ đơn điệu</strong> (<code>performance.now</code>, <code>clock_gettime(CLOCK_MONOTONIC)</code>) chỉ dùng đo khoảng thời gian, không so giữa hai máy.</li>
-          <li><strong>Lamport clock</strong> cho thứ tự nhân quả (nếu A → B thì L(A) &lt; L(B)) nhưng không so được hai event độc lập.</li>
-          <li><strong>Vector clock</strong> phát hiện được xung đột thật nhưng kích thước tăng theo số node — không scale cho 1000 node.</li>
-          <li><strong>HLC (Hybrid Logical Clock)</strong> là thực dụng nhất: kết hợp vật lý + logic để giữ thứ tự nhân quả, vẫn gần giờ thật để debug. CockroachDB, MongoDB dùng.</li>
+          <li>Theo giờ thật, lúc <code>09:59:59.990</code> client ghi <code>x=1</code> vào A. Đồng hồ A chạy nhanh nên gắn timestamp <code>10:00:00.020</code>.</li>
+          <li>20&nbsp;ms sau, lúc <code>10:00:00.010</code>, client ghi <code>x=2</code> vào B. B gắn đúng <code>10:00:00.010</code>.</li>
+          <li>Dùng <span class="kw">last-write-wins</span> (LWW, giữ bản có timestamp lớn hơn): <code>x=1</code> thắng dù nó xảy ra <em>trước</em>. Không có lỗi nào được báo, dữ liệu chỉ lặng lẽ sai.</li>
+        </ul>
+        <p>Cách xử lý ngắn gọn:</p>
+        <ul class="list-bullet">
+          <li>Đo timeout và latency bằng <strong>monotonic clock</strong> (đồng hồ chỉ tăng, không bao giờ lùi), ví dụ <code>performance.now()</code> hay <code>clock_gettime(CLOCK_MONOTONIC)</code>. Đừng so giá trị của nó giữa hai máy.</li>
+          <li>Khi cần sắp thứ tự sự kiện giữa nhiều máy, dùng version number, <strong>Lamport clock</strong> hoặc <strong>vector clock</strong>, hoặc <strong>HLC</strong> (Hybrid Logical Clock) như CockroachDB, YugabyteDB và MongoDB đang dùng.</li>
+        </ul>
+
+        <h3>Mô hình lỗi: giả định node hỏng theo kiểu nào?</h3>
+        <p>Trước khi chọn thuật toán, cần trả lời: node trong hệ thống có thể hỏng <em>theo kiểu nào</em>? Đó là <span class="kw">mô hình lỗi</span> (failure model). Giả định càng ít điều tốt đẹp về node, thuật toán càng phức tạp và tốn kém.</p>
+        <ul class="list-bullet">
+          <li><strong>Crash-stop</strong>: node chết rồi im lặng mãi mãi. Dễ suy luận nhất, chủ yếu dùng trong lý thuyết.</li>
+          <li><strong>Crash-recovery</strong>: node chết rồi khởi động lại, mất những gì trong RAM nhưng còn dữ liệu trên disk. Đây là giả định thực tế cho phần lớn hệ thống, và là mô hình mà Raft, Paxos, 2PC hướng tới: chúng ghi trạng thái quan trọng xuống disk (ví dụ bằng WAL, bài 0.5) trước khi trả lời, để sống lại thì đọc lại.</li>
+          <li><strong>Byzantine</strong>: node có thể "nói dối", gửi thông tin sai hoặc mâu thuẫn, do bug nghiêm trọng hoặc bị kẻ xấu chiếm. Muốn chịu được <em>f</em> node như vậy cần ít nhất <em>3f + 1</em> node (ví dụ chịu 1 node gian lận cần 4 node). Thường chỉ cần khi các bên không tin nhau, như blockchain.</li>
         </ul>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 330" role="img" aria-label="So sánh ba mức độ mô hình lỗi từ crash-stop đến Byzantine và chi phí tương ứng">
+          <svg viewBox="0 0 760 342" role="img" aria-label="So sánh ba mức độ mô hình lỗi từ crash-stop đến Byzantine và chi phí tương ứng">
             <defs>
               <marker id="m4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="20" y="26" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Mô hình lỗi — càng giả định ít, càng đắt</text>
+            <text x="20" y="26" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Mô hình lỗi — càng giả định ít điều tốt về node, càng đắt</text>
 
             <rect x="20" y="44" width="232" height="112" rx="10" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="136" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Crash-stop</text>
             <text x="136" y="92" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Node chết và im lặng mãi mãi</text>
-            <text x="136" y="112" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Dễ nhất để suy luận</text>
-            <text x="136" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#10b981">Raft, Paxos, 2PC</text>
+            <text x="136" y="112" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Dễ suy luận nhất</text>
+            <text x="136" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#10b981">Chủ yếu trong lý thuyết</text>
 
             <rect x="264" y="44" width="232" height="112" rx="10" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="380" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Crash-recovery</text>
             <text x="380" y="92" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Chết rồi sống lại, mất RAM,</text>
-            <text x="380" y="112" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">giữ được disk</text>
-            <text x="380" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#b45309">Cần WAL + replay</text>
+            <text x="380" y="112" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">còn dữ liệu trên disk</text>
+            <text x="380" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#b45309">Raft, Paxos, 2PC + WAL</text>
 
             <rect x="508" y="44" width="232" height="112" rx="10" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
             <text x="624" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Byzantine</text>
             <text x="624" y="92" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Node nói dối, gửi message sai,</text>
-            <text x="624" y="112" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">bị compromise</text>
-            <text x="624" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#ef4444">Cần 3f+1 node</text>
+            <text x="624" y="112" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">hoặc bị kẻ xấu chiếm</text>
+            <text x="624" y="136" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#ef4444">Cần 3f+1 node (PBFT)</text>
 
             <path d="M252,100 L262,100" stroke="#505a68" stroke-width="2" marker-end="url(#m4a)"/>
             <path d="M496,100 L506,100" stroke="#505a68" stroke-width="2" marker-end="url(#m4a)"/>
 
-            <rect x="20" y="180" width="720" height="60" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="38" y="204" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Trong phỏng vấn, hãy nói rõ model bạn giả định</text>
-            <text x="38" y="224" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">"Tôi giả định crash-recovery và mạng có thể partition, không giả định Byzantine vì các node nằm trong VPC do ta kiểm soát." — một câu như vậy thể hiện chiều sâu hơn 10 phút vẽ diagram.</text>
+            <rect x="20" y="180" width="720" height="72" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="38" y="204" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Trong phỏng vấn, hãy nói rõ mô hình bạn giả định</text>
+            <text x="38" y="224" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">"Tôi giả định crash-recovery và mạng có thể bị chia cắt (partition), không giả định Byzantine vì các node</text>
+            <text x="38" y="242" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">nằm trong mạng riêng do ta kiểm soát." Một câu như vậy cho thấy bạn hiểu sâu hơn nhiều so với chỉ vẽ diagram.</text>
 
-            <rect x="20" y="252" width="352" height="60" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="38" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Fault ≠ Failure</text>
-            <text x="38" y="296" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">1 ổ đĩa chết = fault. Hệ thống vẫn phục vụ = chưa failure.</text>
+            <rect x="20" y="264" width="352" height="60" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="38" y="288" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Fault ≠ Failure</text>
+            <text x="38" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">1 ổ đĩa chết = fault. Hệ thống vẫn phục vụ = chưa failure.</text>
 
-            <rect x="388" y="252" width="352" height="60" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="406" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Cascading failure</text>
-            <text x="406" y="296" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">Một service chậm → thread pool đầy → cả hệ thống sập.</text>
+            <rect x="388" y="264" width="352" height="60" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="406" y="288" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Cascading failure</text>
+            <text x="406" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">Một service chậm → thread pool đầy → cả hệ thống sập.</text>
           </svg>
           <div class="diagram-cap">Hình 4.1 — Chọn mô hình lỗi quyết định thuật toán và chi phí hạ tầng</div>
         </div>
+
+        <p>Hai khái niệm ở hàng dưới của hình:</p>
+        <ul class="list-bullet">
+          <li><span class="kw">Fault</span> (lỗi thành phần) khác <span class="kw">failure</span> (hệ thống ngừng phục vụ). Một ổ đĩa chết là fault; nếu nhờ replication (bài 3.4) mà người dùng không nhận ra thì chưa có failure. Mục tiêu thiết kế là để fault không biến thành failure.</li>
+          <li><span class="kw-r">Cascading failure</span> (lỗi dây chuyền): service A gọi B, B bị chậm. Các thread của A phải ngồi chờ B, chẳng mấy chốc A hết thread và không phục vụ được ai, kể cả những request không cần B. Rồi các service gọi A cũng lần lượt kẹt theo. Bài 4.5 giới thiệu các cách chặn chuỗi đổ này.</li>
+        </ul>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Timeout là công cụ, không phải giải pháp</div>
-            <p>Timeout là cách duy nhất để một hệ bất đồng bộ đưa ra quyết định, nhưng nó <strong>luôn đoán sai một phần</strong>: timeout quá ngắn → coi node sống là chết, gây failover không cần thiết; quá dài → chờ đợi trong vô vọng. Quy tắc thực dụng: đặt timeout theo <code>p99.9</code> của dependency, không theo trung bình; dùng <strong>exponential backoff + jitter</strong> khi retry (không có jitter, 10.000 client retry cùng lúc tạo ra <span class="kw-r">thundering herd</span> đánh sập dependency vừa hồi phục); và giới hạn số lần retry (3 là đủ; retry vô hạn biến lỗi tạm thời thành lỗi vĩnh viễn).</p>
+            <p>Vì không phân biệt được "node chậm" với "node chết", <strong>timeout</strong> (hết thời gian chờ) là cách gần như duy nhất để quyết định "thôi, coi như hỏng". Nhưng nó luôn có lúc đoán sai: quá ngắn thì coi node đang sống là đã chết, gây failover không cần thiết; quá dài thì người dùng phải chờ trong vô vọng. Quy tắc thực dụng:</p>
+            <ul class="list-bullet">
+              <li>Đặt timeout dựa trên latency thực đo của dependency ở mức P99 hoặc P99.9 (bài 1.5), không dựa trên trung bình.</li>
+              <li>Khi retry, dùng <strong>exponential backoff + jitter</strong>: chờ lâu dần (100&nbsp;ms, 200&nbsp;ms, 400&nbsp;ms…) và cộng thêm một khoảng ngẫu nhiên. Nếu không có jitter, 10.000 client cùng retry vào đúng một thời điểm, tạo ra <span class="kw-r">thundering herd</span> đánh sập dependency vừa hồi phục.</li>
+              <li>Giới hạn số lần retry (thường 2–3 lần). Retry vô hạn biến lỗi tạm thời thành lỗi kéo dài.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Cái khó của hệ phân tán là lỗi từng phần: không trả lời có thể là mất request, server chậm, server chết hay mất câu trả lời.</li>
+              <li>Tám ngộ nhận đều sai ở production: mạng mất gói, có độ trễ, có giới hạn băng thông, không an toàn, luôn thay đổi và tốn tiền.</li>
+              <li>Không dùng giờ của từng máy để sắp thứ tự sự kiện; dùng version, logical clock hoặc HLC.</li>
+              <li>Hệ thống thực tế thường giả định crash-recovery, không giả định Byzantine. Retry cần timeout, backoff, jitter và giới hạn số lần.</li>
+            </ul>
           </div>
         </div>

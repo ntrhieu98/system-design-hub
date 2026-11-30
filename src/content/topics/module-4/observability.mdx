@@ -1,24 +1,28 @@
 ---
 title: "Observability — nhìn thấy hệ thống đang nghĩ gì"
-description: "Trong hệ một máy, bạn debug bằng print và stack trace. Trong hệ 30 service, một request đi qua 12 service, 3 queue, 2 cache — log rời rạc không đủ để suy luận."
+description: "Trên một máy, bạn debug bằng print và stack trace. Khi một request đi qua hàng chục service, queue và cache, log rời rạc không đủ để hiểu chuyện gì đang xảy ra. Observability là khả năng trả lời những câu hỏi bạn chưa biết trước."
 module: 4
 order: 8
 num: "4.8"
 sectionId: "observability"
 ---
-<p>Trong hệ một máy, bạn debug bằng <code>print</code> và stack trace. Trong hệ 30 service, một request đi qua 12 service, 3 queue, 2 cache — <span class="kw">log rời rạc không đủ để suy luận</span>. Observability không phải "thêm dashboard"; nó là khả năng trả lời câu hỏi bạn chưa biết trước.</p>
+<p>Trên một máy, bạn debug bằng <code>print</code> và stack trace. Trong hệ thống 30 service, một request có thể đi qua 12 service, 3 queue và 2 cache. Khi người dùng báo "thanh toán chậm quá", log nằm rải rác ở hàng chục máy, và <span class="kw">log rời rạc không đủ để suy luận</span>.</p>
+        <p><span class="kw">Observability</span> (khả năng quan sát) không phải là "thêm vài dashboard". Nó là khả năng trả lời những câu hỏi bạn <em>chưa biết trước</em> sẽ phải hỏi, chỉ bằng dữ liệu hệ thống đã thu thập, mà không phải sửa code rồi deploy lại. <em>Monitoring</em> (giám sát) theo dõi những thứ đã biết trước là quan trọng; observability giúp điều tra những sự cố chưa từng gặp.</p>
 
         <h3>Ba trụ cột và câu hỏi chúng trả lời</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Trụ cột</th><th>Trả lời câu hỏi</th><th>Chi phí</th><th>Công cụ</th></tr></thead>
+            <thead><tr><th>Trụ cột</th><th>Là gì, trả lời câu hỏi nào</th><th>Chi phí</th><th>Công cụ</th></tr></thead>
             <tbody>
-              <tr><td><strong>Metrics</strong></td><td>"Hệ thống có đang khoẻ không? Từ khi nào?" — số liệu tổng hợp theo thời gian</td><td>Thấp (cardinality thấp)</td><td>Prometheus, CloudWatch, Datadog</td></tr>
-              <tr><td><strong>Logs</strong></td><td>"Chính xác chuyện gì đã xảy ra với request này?" — sự kiện rời rạc</td><td>Cao (volume)</td><td>Loki, ELK, Splunk</td></tr>
-              <tr><td><strong>Traces</strong></td><td>"Thời gian đi đâu? Service nào chậm?" — đường đi + timing</td><td>Trung bình (sampling)</td><td>Jaeger, Tempo, OpenTelemetry</td></tr>
+              <tr><td><strong>Metrics</strong></td><td>Con số tổng hợp theo thời gian, ví dụ "số request mỗi giây", "tỷ lệ lỗi". Trả lời: "Hệ thống có khoẻ không? Xấu đi từ lúc nào?"</td><td>Thấp, nếu giữ số lượng nhãn ít (xem cảnh báo bên dưới)</td><td>Prometheus, CloudWatch, Datadog</td></tr>
+              <tr><td><strong>Logs</strong></td><td>Từng dòng ghi lại một sự kiện cụ thể. Trả lời: "Chính xác chuyện gì đã xảy ra với request này?"</td><td>Cao, vì khối lượng lớn</td><td>Loki, ELK (Elasticsearch, Logstash, Kibana), Splunk</td></tr>
+              <tr><td><strong>Traces</strong></td><td>Toàn bộ đường đi của một request qua các service, kèm thời gian từng chặng. Trả lời: "Thời gian bị tiêu ở đâu? Service nào chậm?"</td><td>Trung bình, nhờ chỉ giữ một phần (sampling)</td><td>Jaeger, Grafana Tempo, chuẩn OpenTelemetry</td></tr>
             </tbody>
           </table>
         </div>
+
+        <h3>Trace hoạt động thế nào</h3>
+        <p>Khi request đi vào hệ thống, service đầu tiên sinh một <span class="kw">trace_id</span> duy nhất. Mỗi service gọi tiếp sẽ truyền trace_id đó theo, thường qua HTTP header <code>traceparent</code> (chuẩn W3C Trace Context). Mỗi chặng xử lý tạo một <span class="kw">span</span>: một đoạn công việc có tên, thời điểm bắt đầu, thời lượng, và trỏ tới span cha. Gom các span cùng trace_id lại, ta được sơ đồ "thác nước" (waterfall) như hình dưới: nhìn là biết ngay chặng nào chiếm nhiều thời gian nhất.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 400" role="img" aria-label="Một request đi qua bốn service với trace span hiển thị thời gian từng chặng">
@@ -27,7 +31,7 @@ sectionId: "observability"
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">MỘT REQUEST — trace_id = 7f3a9c</text>
+            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">MỘT REQUEST — trace_id = 7f3a9c (Order gọi lần lượt Payment rồi Inventory)</text>
 
             <rect x="16" y="34" width="180" height="46" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
             <text x="106" y="62" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">API Gateway</text>
@@ -43,112 +47,126 @@ sectionId: "observability"
 
             <path d="M196,57 L222,57" stroke="#505a68" stroke-width="2" marker-end="url(#m4i)"/>
             <path d="M404,57 L430,57" stroke="#505a68" stroke-width="2" marker-end="url(#m4i)"/>
-            <path d="M592,57 L618,57" stroke="#505a68" stroke-width="2" marker-end="url(#m4i)"/>
+            <path d="M370,80 C400,102 650,102 678,82" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4i)"/>
 
             <rect x="16" y="110" width="730" height="124" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="132" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Waterfall — mỗi thanh là một span</text>
+            <text x="34" y="132" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Waterfall — mỗi thanh là một span, chiều dài = thời gian</text>
 
             <rect x="34" y="144" width="700" height="16" rx="4" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
             <text x="40" y="156" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">gateway · 420ms</text>
 
-            <rect x="120" y="166" width="520" height="16" rx="4" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
-            <text x="126" y="178" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">order-svc · 380ms</text>
+            <rect x="59" y="166" width="633" height="16" rx="4" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
+            <text x="65" y="178" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">order-svc · 380ms</text>
 
-            <rect x="180" y="188" width="300" height="16" rx="4" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
-            <text x="186" y="200" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">payment · 220ms</text>
+            <rect x="76" y="188" width="200" height="16" rx="4" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+            <text x="82" y="200" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">payment · 120ms</text>
 
-            <rect x="500" y="210" width="130" height="16" rx="4" fill="#fee2e2" stroke="#151515" stroke-width="1.5"/>
-            <text x="506" y="222" font-family="JetBrains Mono, monospace" font-size="8" fill="#ef4444">inventory · 95ms ← chậm bất thường</text>
+            <rect x="290" y="210" width="300" height="16" rx="4" fill="#fee2e2" stroke="#151515" stroke-width="1.5"/>
+            <text x="296" y="222" font-family="JetBrains Mono, monospace" font-size="8" fill="#ef4444">inventory · 180ms ← bình thường chỉ ~15ms</text>
 
             <text x="16" y="264" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Hai con số phải đọc đúng</text>
 
             <rect x="16" y="276" width="352" height="108" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">p50 vs p99</text>
-            <text x="34" y="318" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">p50 = 200ms (một nửa nhanh hơn)</text>
-            <text x="34" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">p99 = 3.200ms (1% user chờ 3,2s)</text>
-            <text x="34" y="352" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">Với 10M user, p99 = 100.000 người</text>
-            <text x="34" y="368" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">đang có trải nghiệm tệ mỗi ngày.</text>
+            <text x="34" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">P50 và P99</text>
+            <text x="34" y="318" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">P50 = 200ms: một nửa số request nhanh hơn mức này</text>
+            <text x="34" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">P99 = 3.200ms: 1% request phải chờ từ 3,2s trở lên</text>
+            <text x="34" y="352" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">Một trang gọi 50 request thì khoảng 40% lượt</text>
+            <text x="34" y="368" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">tải trang gặp ít nhất một request chậm như vậy.</text>
 
             <rect x="384" y="276" width="362" height="108" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="402" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Tại sao KHÔNG dùng trung bình</text>
-            <text x="402" y="318" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">99 request 10ms + 1 request 10s</text>
-            <text x="402" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">→ trung bình = 110ms, trông "ổn"</text>
-            <text x="402" y="350" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">nhưng p99 = 10s, thảm hoạ</text>
+            <text x="402" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Vì sao KHÔNG dùng trung bình</text>
+            <text x="402" y="318" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">98 request 10ms + 2 request 10s</text>
+            <text x="402" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">→ trung bình ≈ 210ms, trông "ổn"</text>
+            <text x="402" y="350" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">nhưng P99 = 10s, rất tệ</text>
             <text x="402" y="370" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Trung bình che giấu đuôi phân bố.</text>
           </svg>
-          <div class="diagram-cap">Hình 4.9 — Trace biến "request chậm" thành "chặng thứ 4 chậm 95ms"</div>
+          <div class="diagram-cap">Hình 4.9 — Trace biến "request chậm" thành "Inventory đang chậm 180 ms, bình thường chỉ 15 ms"</div>
         </div>
 
+        <p>Đọc latency luôn theo <strong>percentile</strong> (bài 1.5): P50 là mức mà một nửa số request nhanh hơn, P99 là mức mà 99% request nhanh hơn. Con số trung bình che giấu phần "đuôi" chậm, trong khi chính phần đuôi đó là thứ người dùng phàn nàn.</p>
+
         <h3>Bốn tín hiệu vàng (Google SRE)</h3>
+        <p>Nếu chỉ đo được vài thứ cho mỗi service, hãy đo bốn thứ này:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Tín hiệu</th><th>Định nghĩa</th><th>Ví dụ metric</th></tr></thead>
+            <thead><tr><th>Tín hiệu</th><th>Ý nghĩa</th><th>Ví dụ metric (Prometheus)</th></tr></thead>
             <tbody>
-              <tr><td><strong>Latency</strong></td><td>Thời gian phục vụ; tách success và failure</td><td><code>http_request_duration_seconds</code></td></tr>
-              <tr><td><strong>Traffic</strong></td><td>Nhu cầu đặt lên hệ thống</td><td><code>http_requests_total</code></td></tr>
-              <tr><td><strong>Errors</strong></td><td>Tỉ lệ request thất bại (5xx, exception, timeout)</td><td><code>http_requests_total&#123;status=~"5.."&#125;</code></td></tr>
-              <tr><td><strong>Saturation</strong></td><td>Mức bão hoà tài nguyên</td><td>CPU, memory, connection pool, queue depth</td></tr>
+              <tr><td><strong>Latency</strong></td><td>Thời gian phục vụ một request; đo riêng request thành công và thất bại, vì lỗi trả nhanh có thể kéo số đo xuống</td><td><code>http_request_duration_seconds</code></td></tr>
+              <tr><td><strong>Traffic</strong></td><td>Lượng tải đang đổ vào hệ thống</td><td><code>http_requests_total</code></td></tr>
+              <tr><td><strong>Errors</strong></td><td>Tỷ lệ request thất bại (5xx, exception, timeout)</td><td><code>http_requests_total&#123;status=~"5.."&#125;</code></td></tr>
+              <tr><td><strong>Saturation</strong></td><td>Tài nguyên đã "đầy" tới mức nào</td><td>CPU, bộ nhớ, connection pool, độ dài hàng đợi</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Cardinality bomb — cách tự làm sập Prometheus</div>
-            <p>Metric có label <code>user_id</code>, <code>email</code>, <code>request_id</code>, hoặc <code>url</code> chứa path param sẽ tạo ra <strong>hàng triệu time series</strong>. Mỗi series tốn RAM và CPU; Prometheus chết vì OOM, và khi Prometheus chết bạn mất luôn khả năng quan sát trong lúc đang có sự cố. Quy tắc: label chỉ được chứa giá trị có cardinality thấp (&lt; 100). URL phải được normalize (<code>/users/:id</code> thay vì <code>/users/12345</code>). Muốn phân tích theo chiều cao cardinality → dùng logs hoặc traces, không dùng metrics.</p>
+            <div class="callout-title">Bùng nổ cardinality — cách tự làm sập Prometheus</div>
+            <p>Trong Prometheus, mỗi tổ hợp giá trị nhãn (label) là một chuỗi số liệu (time series) riêng. Số tổ hợp đó gọi là <strong>cardinality</strong>. Gắn nhãn <code>user_id</code>, <code>email</code>, <code>request_id</code>, hoặc <code>url</code> còn nguyên tham số sẽ tạo ra <strong>hàng triệu time series</strong>. Mỗi series tốn RAM, Prometheus hết bộ nhớ và chết, và bạn mất khả năng quan sát đúng lúc đang có sự cố.</p>
+            <p>Quy tắc: nhãn chỉ chứa giá trị có số lượng nhỏ và cố định (method, status code, tên route). Chuẩn hoá URL thành <code>/users/:id</code> thay vì <code>/users/12345</code>. Cần phân tích theo từng người dùng hay từng request thì dùng logs hoặc traces, không dùng metrics.</p>
           </div>
         </div>
 
-        <h3>SLI, SLO, SLA — ngôn ngữ để nói về độ tin cậy</h3>
+        <h3>SLI, SLO, SLA và error budget</h3>
+        <p>Bài 1.2 đã giới thiệu các khái niệm này; nhắc lại ngắn gọn:</p>
         <ul class="list-bullet">
-          <li><span class="kw">SLI</span> (Indicator): con số đo được. "Tỉ lệ request <code>/checkout</code> thành công dưới 300ms."</li>
-          <li><span class="kw">SLO</span> (Objective): mục tiêu nội bộ cho SLI. "99,9% trong 30 ngày."</li>
-          <li><span class="kw">SLA</span> (Agreement): cam kết với khách hàng, có phạt tiền. Thường thấp hơn SLO một chút để có đệm.</li>
-          <li><span class="kw-y">Error budget</span>: 100% − SLO. Với SLO 99,9%/30 ngày = <strong>43 phút</strong> downtime được phép. Hết budget → đóng băng feature, dồn vào reliability. Đây là công cụ quản lý, không chỉ là số liệu.</li>
+          <li><span class="kw">SLI</span> (Service Level Indicator): con số đo được. Ví dụ: "tỷ lệ request <code>/checkout</code> thành công và nhanh hơn 300&nbsp;ms".</li>
+          <li><span class="kw">SLO</span> (Service Level Objective): mục tiêu nội bộ cho SLI. Ví dụ: "99,9% trong 30 ngày".</li>
+          <li><span class="kw">SLA</span> (Service Level Agreement): cam kết với khách hàng, vi phạm thì bồi thường. Thường đặt lỏng hơn SLO để có khoảng đệm.</li>
+          <li><span class="kw-y">Error budget</span> = 100% − SLO. SLO 99,9% trong 30 ngày cho phép khoảng <strong>43 phút</strong> lỗi. Còn budget thì cứ tự tin ra tính năng mới; hết budget thì tạm dừng, dồn sức cho độ ổn định (bài 6.4).</li>
         </ul>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Nếu chỉ có 1 giờ để thêm observability</div>
-            <p>Bật <strong>OpenTelemetry auto-instrumentation</strong> (1 dòng config cho Java/Go/Node/Python) — bạn có ngay traces + metrics HTTP/gRPC/DB miễn phí. Thêm <strong>structured logging dạng JSON</strong> với mandatory fields <code>trace_id</code>, <code>user_id</code>, <code>route</code>, <code>status</code>, <code>duration_ms</code>. Đặt <strong>3 alert</strong>: error rate &gt; 1%, p99 latency &gt; 1s, và saturation &gt; 80%. Ba thứ đó che được 80% sự cố thực tế. Đừng bắt đầu bằng việc xây dashboard đẹp.</p>
+            <ol class="list-num">
+              <li>Bật <strong>OpenTelemetry auto-instrumentation</strong>. Với Java, Node.js, Python, .NET chỉ cần thêm agent hoặc vài dòng cấu hình (Go cần thêm thư viện instrument vào code). Bạn có ngay traces và metrics cho HTTP, gRPC, database.</li>
+              <li>Chuyển sang <strong>structured logging</strong> (log dạng JSON), mỗi dòng luôn có <code>trace_id</code>, <code>route</code>, <code>status</code>, <code>duration_ms</code>. Nhờ <code>trace_id</code>, từ một trace chậm bạn nhảy thẳng tới đúng các dòng log liên quan.</li>
+              <li>Đặt <strong>3 alert</strong>: tỷ lệ lỗi &gt; 1%, P99 latency &gt; 1 giây, và saturation &gt; 80%. Ba alert này bắt được phần lớn sự cố thực tế. Đừng bắt đầu bằng việc xây dashboard đẹp.</li>
+            </ol>
           </div>
         </div>
 
-        <h3>Sampling — quyết định điều gì được giữ lại</h3>
-        <p>Ở 10.000 request/giây, mỗi request sinh khoảng 10 span: <strong>8,6 tỷ span/ngày</strong>. Với ~300 byte mỗi span đã qua xử lý, đó là <strong>~2,6 TB/ngày</strong> chỉ riêng traces. Không ai giữ 100%. Câu hỏi không phải "có sample hay không" mà "sample theo cách nào để không mất đúng cái mình cần".</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">JSON — một dòng structured log</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>&#123;<span class="c-str">"ts"</span>: <span class="c-str">"2026-11-30T08:15:02.481Z"</span>, <span class="c-str">"level"</span>: <span class="c-str">"error"</span>, <span class="c-str">"service"</span>: <span class="c-str">"order-svc"</span>,&#10; <span class="c-str">"trace_id"</span>: <span class="c-str">"7f3a9c..."</span>, <span class="c-str">"route"</span>: <span class="c-str">"POST /orders"</span>, <span class="c-str">"status"</span>: <span class="c-num">504</span>,&#10; <span class="c-str">"duration_ms"</span>: <span class="c-num">2013</span>, <span class="c-str">"msg"</span>: <span class="c-str">"inventory timeout"</span>&#125;</code></pre>
+        </div>
+
+        <h3>Sampling — giữ lại trace nào</h3>
+        <p>Ở 10.000 request/giây, mỗi request sinh khoảng 10 span: 10.000 × 10 × 86.400 giây = <strong>8,64 tỷ span/ngày</strong>. Với khoảng 300 byte mỗi span, đó là <strong>khoảng 2,6 TB/ngày</strong> chỉ riêng traces. Không ai giữ hết. Câu hỏi không phải "có lấy mẫu (sample) hay không" mà là "lấy mẫu thế nào để không bỏ mất đúng thứ mình cần".</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Cách sample</th><th>Quyết định ở đâu</th><th>Giữ được gì</th><th>Mất gì</th></tr></thead>
+            <thead><tr><th>Cách sample</th><th>Quyết định ở đâu</th><th>Ưu điểm</th><th>Nhược điểm</th></tr></thead>
             <tbody>
-              <tr><td><strong>Head-based</strong></td><td>Tại service đầu tiên, theo tỉ lệ cố định (1%)</td><td>Rẻ, không cần buffer, quyết định tức thì</td><td>Trace lỗi cũng bị bỏ 99% — đúng lúc cần nhất lại không có</td></tr>
-              <tr><td><strong>Tail-based</strong></td><td>Tại collector, sau khi đã gom đủ span của trace</td><td>Giữ 100% trace lỗi và trace chậm, 1% phần còn lại</td><td>Collector phải buffer toàn bộ span → tốn RAM, cần gom theo trace_id</td></tr>
-              <tr><td><strong>Adaptive</strong></td><td>Collector, theo tải và theo ngân sách span/giây</td><td>Tự giảm tỉ lệ khi traffic tăng vọt</td><td>Khó giải thích "vì sao trace này có mà trace kia không"</td></tr>
+              <tr><td><strong>Head-based</strong></td><td>Ngay ở service đầu tiên, theo tỷ lệ cố định (ví dụ 1%)</td><td>Rẻ, quyết định ngay, không cần giữ tạm dữ liệu</td><td>Trace lỗi cũng bị bỏ 99%: đúng lúc cần nhất lại không có</td></tr>
+              <tr><td><strong>Tail-based</strong></td><td>Ở collector, sau khi đã gom đủ span của cả trace</td><td>Giữ được 100% trace lỗi và trace chậm, chỉ 1% phần còn lại</td><td>Collector phải giữ tạm mọi span trong bộ nhớ và gom theo trace_id</td></tr>
+              <tr><td><strong>Adaptive</strong></td><td>Ở collector, theo tải và ngân sách span mỗi giây</td><td>Tự giảm tỷ lệ khi traffic tăng vọt</td><td>Khó giải thích vì sao trace này có mà trace kia không</td></tr>
             </tbody>
           </table>
         </div>
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Cấu hình tail-sampling hay dùng</div>
-            <p>Giữ <strong>100%</strong> trace có <code>status = error</code>, <strong>100%</strong> trace có latency &gt; p99, và <strong>1%</strong> trace còn lại. Như vậy khi có sự cố bạn luôn có trace đầy đủ của request hỏng, mà chi phí lưu vẫn ở mức của 1% traffic bình thường. Điều kiện bắt buộc: mọi span phải mang cùng <code>trace_id</code> và collector phải nhận được span từ tất cả service — mất một chặng là mất cả quyết định.</p>
+            <div class="callout-title">Cấu hình tail sampling hay dùng</div>
+            <p>Giữ <strong>100%</strong> trace có lỗi, <strong>100%</strong> trace chậm hơn một ngưỡng (ví dụ quanh mức P99), và <strong>1%</strong> số trace còn lại. Khi có sự cố, bạn luôn có trace đầy đủ của các request hỏng, mà chi phí lưu trữ vẫn gần với mức 1% traffic. Điều kiện: mọi span phải mang cùng trace_id, và collector phải nhận được span từ tất cả các service; thiếu một chặng là quyết định giữ hay bỏ có thể sai.</p>
           </div>
         </div>
 
         <h3>Cảnh báo theo triệu chứng, không theo nguyên nhân</h3>
         <ul class="list-bullet">
-          <li><strong>Cảnh báo theo nguyên nhân</strong> (CPU &gt; 90%, disk &gt; 85%, một pod restart): rất nhiều alert, phần lớn không ảnh hưởng người dùng. Kết quả là on-call mệt và bắt đầu bỏ qua alert — đúng lúc alert thật đến.</li>
-          <li><strong>Cảnh báo theo triệu chứng</strong> (error rate của <code>/checkout</code> &gt; 1%, p99 &gt; 1s, tỉ lệ đăng nhập thành công tụt): gắn trực tiếp với điều người dùng cảm nhận. Đây là thứ nên đánh thức người lúc 3 giờ sáng.</li>
-          <li><span class="kw">Multi-window burn rate</span>: thay vì "error rate &gt; 1%" (một ngưỡng, dễ rung), so tỉ lệ đốt error budget ở nhiều cửa sổ. SLO 99,9%/30 ngày có budget 43,2 phút.</li>
+          <li><strong>Cảnh báo theo nguyên nhân</strong> (CPU &gt; 90%, disk &gt; 85%, một pod restart): rất nhiều alert, phần lớn không ảnh hưởng người dùng. Người trực (on-call) mệt mỏi và bắt đầu lờ đi alert, đúng lúc alert thật đến.</li>
+          <li><strong>Cảnh báo theo triệu chứng</strong> (tỷ lệ lỗi của <code>/checkout</code> &gt; 1%, P99 &gt; 1 giây, tỷ lệ đăng nhập thành công tụt): gắn trực tiếp với thứ người dùng cảm nhận. Đây mới là thứ đáng đánh thức người lúc 3 giờ sáng.</li>
+          <li><span class="kw">Burn rate</span> (tốc độ đốt budget): burn rate 1 nghĩa là đang tiêu error budget đúng bằng tốc độ cho phép, vừa hết sau 30 ngày. Burn rate 14,4 nghĩa là với tốc độ này budget hết chỉ sau khoảng 2 ngày. Thay vì một ngưỡng cứng dễ báo nhầm, ta cảnh báo khi burn rate cao trong nhiều cửa sổ thời gian khác nhau (multi-window). Với SLO 99,9% trong 30 ngày (budget 43,2 phút):</li>
         </ul>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Cửa sổ</th><th>Đốt bao nhiêu budget</th><th>Hành động</th></tr></thead>
+            <thead><tr><th>Cửa sổ</th><th>Đã đốt bao nhiêu budget</th><th>Hành động</th></tr></thead>
             <tbody>
-              <tr><td>1 giờ, burn rate &gt; 14,4×</td><td>2% budget</td><td>Page ngay — on-call dậy</td></tr>
-              <tr><td>6 giờ, burn rate &gt; 6×</td><td>5% budget</td><td>Page, kiểm tra trong 30 phút</td></tr>
-              <tr><td>3 ngày, burn rate &gt; 1×</td><td>10% budget</td><td>Tạo ticket, xử lý trong giờ làm việc</td></tr>
+              <tr><td>1 giờ, burn rate &gt; 14,4</td><td>2% budget</td><td>Gọi on-call ngay</td></tr>
+              <tr><td>6 giờ, burn rate &gt; 6</td><td>5% budget</td><td>Gọi on-call, xử lý trong 30 phút</td></tr>
+              <tr><td>3 ngày, burn rate &gt; 1</td><td>10% budget</td><td>Tạo ticket, xử lý trong giờ làm việc</td></tr>
             </tbody>
           </table>
         </div>
@@ -156,6 +174,19 @@ sectionId: "observability"
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Mỗi alert phải có runbook, nếu không thì xoá</div>
-            <p>Một alert không kèm hành động cụ thể chỉ dạy on-call cách bỏ qua alert. Tiêu chuẩn: alert phải trả lời được "tôi mở cái gì, xem số nào, quyết định gì trong 5 phút đầu". Không viết được ba câu đó thì đó là dashboard, không phải alert. Đây cũng là câu trả lời tốt trong phỏng vấn khi được hỏi về vận hành.</p>
+            <p><strong>Runbook</strong> là tài liệu hướng dẫn xử lý một alert. Alert không kèm hành động cụ thể chỉ dạy on-call cách bỏ qua alert. Tiêu chuẩn: alert phải trả lời được "tôi mở gì, xem số nào, quyết định gì trong 5 phút đầu". Không viết được ba điều đó thì đó là dashboard, không phải alert. Đây cũng là câu trả lời tốt trong phỏng vấn khi được hỏi về vận hành.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Metrics cho biết có vấn đề, traces cho biết vấn đề ở đâu, logs cho biết chi tiết chuyện gì đã xảy ra. Nối chúng bằng trace_id.</li>
+              <li>Đọc latency bằng percentile, không bằng trung bình. Theo dõi bốn tín hiệu vàng.</li>
+              <li>Không gắn nhãn có cardinality cao (user_id, request_id) vào metrics.</li>
+              <li>Tail sampling giữ trace lỗi và trace chậm. Cảnh báo theo triệu chứng và burn rate, mỗi alert có runbook.</li>
+            </ul>
           </div>
         </div>

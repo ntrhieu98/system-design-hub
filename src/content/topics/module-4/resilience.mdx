@@ -1,25 +1,38 @@
 ---
 title: "Circuit breaker, bulkhead, retry — sống chung với lỗi"
-description: "Trong hệ phân tán, lỗi không phải ngoại lệ — nó là trạng thái bình thường. Câu hỏi không phải \"làm sao để không lỗi\" mà là \"làm sao để một lỗi cục bộ không lan thành sập toàn hệ thống\"."
+description: "Trong hệ phân tán, lỗi không phải chuyện hiếm mà là chuyện thường ngày. Câu hỏi không phải \"làm sao để không bao giờ lỗi\" mà là \"làm sao để một lỗi cục bộ không lan ra làm sập cả hệ thống\"."
 module: 4
 order: 5
 num: "4.5"
 sectionId: "resilience"
 ---
-<p>Trong hệ phân tán, lỗi không phải ngoại lệ — nó là trạng thái bình thường. Câu hỏi không phải "làm sao để không lỗi" mà là <span class="kw">"làm sao để một lỗi cục bộ không lan thành sập toàn hệ thống"</span>.</p>
+<p>Trong hệ phân tán, lỗi không phải chuyện hiếm mà là chuyện thường ngày: có hàng trăm máy thì mỗi ngày gần như chắc chắn có máy gặp vấn đề. Câu hỏi không phải "làm sao để không bao giờ lỗi" mà là <span class="kw">"làm sao để một lỗi cục bộ không lan ra làm sập cả hệ thống"</span>. Khả năng chịu lỗi như vậy gọi là <em>resilience</em>.</p>
 
-        <h3>Cascading failure — cơ chế sụp đổ</h3>
+        <h3>Cascading failure — lỗi lan ra như thế nào</h3>
+        <p>Giả sử service A gọi service B, và A xử lý mỗi request bằng một thread (luồng) lấy từ một pool có 200 thread.</p>
         <ol class="list-num">
-          <li>Service B chậm (do DB khoá, GC pause, node quá tải).</li>
-          <li>Service A gọi B, mỗi request giữ 1 thread/connection trong 30s timeout.</li>
-          <li>Thread pool của A đầy sau vài giây vì request đến nhanh hơn request hoàn thành.</li>
-          <li>A không phục vụ được <em>bất kỳ</em> endpoint nào — kể cả endpoint không liên quan đến B.</li>
-          <li>Service C gọi A cũng đầy theo. Toàn hệ thống sập vì <strong>một</strong> service chậm.</li>
+          <li>B bắt đầu chậm, ví dụ vì database của B bị khoá, hoặc máy của B quá tải.</li>
+          <li>Mỗi request của A gọi sang B phải ngồi chờ, giữ một thread cho tới khi B trả lời hoặc hết timeout 30 giây.</li>
+          <li>Bình thường A nhận 100 request/giây, B trả lời trong 50&nbsp;ms, nên chỉ khoảng 100 × 0,05 = 5 thread bận cùng lúc. Khi B treo tới 30 giây, A cần 100 × 30 = 3.000 thread. Pool 200 thread đầy chỉ sau 2 giây.</li>
+          <li>Hết thread, A không phục vụ được <em>bất kỳ</em> request nào, kể cả những request không hề cần đến B.</li>
+          <li>Service C gọi A cũng bị kẹt theo, rồi đến service gọi C… Cả hệ thống sập vì <strong>một</strong> service chậm.</li>
         </ol>
-        <p>Điểm mấu chốt: <span class="kw-r">B không cần chết</span>. Chỉ cần chậm 3× là đủ để kéo cả hệ thống xuống. Đây là lý do timeout và circuit breaker không phải "tối ưu" mà là yêu cầu bắt buộc.</p>
+        <p>Điểm mấu chốt: <span class="kw-r">B không cần chết</span>, chỉ cần chậm là đủ kéo cả hệ thống xuống. Một service chết hẳn còn dễ xử lý hơn, vì lỗi trả về ngay. Vì vậy timeout, circuit breaker và bulkhead không phải "tối ưu thêm" mà là yêu cầu bắt buộc.</p>
+
+        <h3>Timeout và deadline</h3>
+        <p>Phòng tuyến đầu tiên là <span class="kw">timeout</span>: mọi lời gọi qua mạng đều phải có thời gian chờ tối đa. Nhiều thư viện HTTP mặc định <strong>không có timeout</strong> hoặc timeout rất dài, nên hãy luôn đặt rõ ràng. Một cách chọn hợp lý là dựa vào latency thực đo của dependency ở mức P99 hoặc P99.9 (bài 1.5), cộng thêm một khoảng dự phòng.</p>
+        <p>Khi request đi qua nhiều service, dùng thêm <span class="kw">deadline</span>: người dùng chỉ chờ tối đa 2 giây, thì đó là hạn chót cho cả chuỗi. Gateway đã dùng hết 1,5 giây thì service phía sau chỉ còn 0,5 giây, không nên đặt timeout riêng 2 giây cho mình. gRPC hỗ trợ sẵn việc truyền deadline từ service này sang service khác.</p>
+
+        <h3>Circuit breaker — cầu dao tự ngắt</h3>
+        <p><span class="kw">Circuit breaker</span> hoạt động giống cầu dao điện trong nhà: khi phát hiện sự cố, nó tự ngắt để bảo vệ phần còn lại. Ở đây, nếu lời gọi sang B lỗi quá nhiều, circuit breaker <strong>ngừng gọi B</strong> trong một thời gian, trả lỗi hoặc fallback ngay lập tức thay vì bắt thread chờ. Nhờ đó A giữ được thread cho các việc khác, còn B có thời gian hồi phục. Nó có ba trạng thái:</p>
+        <ul class="list-bullet">
+          <li><strong>Closed</strong> (đóng mạch, bình thường): request đi qua, circuit breaker đếm số lần lỗi và số lần quá chậm.</li>
+          <li><strong>Open</strong> (ngắt mạch): tỷ lệ lỗi vượt ngưỡng. Mọi request bị từ chối ngay, không gọi B, trong một khoảng thời gian (ví dụ 30 giây).</li>
+          <li><strong>Half-open</strong> (thử lại): hết thời gian chờ, cho vài request đi thử. Ổn thì đóng mạch trở lại; vẫn lỗi thì ngắt tiếp.</li>
+        </ul>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 340" role="img" aria-label="Ba trạng thái của circuit breaker closed open half-open và ngưỡng chuyển đổi">
+          <svg viewBox="0 0 760 352" role="img" aria-label="Ba trạng thái của circuit breaker closed open half-open và ngưỡng chuyển đổi">
             <defs>
               <marker id="m4f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
@@ -28,71 +41,93 @@ sectionId: "resilience"
             <rect x="30" y="52" width="200" height="90" rx="10" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="130" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">CLOSED</text>
             <text x="130" y="98" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">gọi bình thường</text>
-            <text x="130" y="116" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">đếm lỗi trong cửa sổ 10s</text>
+            <text x="130" y="116" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">đếm lỗi của N lần gọi gần nhất</text>
             <text x="130" y="134" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#10b981">error rate &lt; 50%</text>
 
             <rect x="290" y="52" width="200" height="90" rx="10" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
             <text x="390" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">OPEN</text>
-            <text x="390" y="98" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">fail fast, không gọi</text>
+            <text x="390" y="98" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">không gọi B nữa (fail fast)</text>
             <text x="390" y="116" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">trả fallback ngay lập tức</text>
-            <text x="390" y="134" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#ef4444">chờ 30s</text>
+            <text x="390" y="134" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#ef4444">giữ nguyên trong 30s</text>
 
             <rect x="550" y="52" width="190" height="90" rx="10" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="645" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">HALF-OPEN</text>
-            <text x="645" y="98" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">cho 5 request thử</text>
-            <text x="645" y="116" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">thành công → CLOSED</text>
+            <text x="645" y="98" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">cho 5 request đi thử</text>
+            <text x="645" y="116" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">phần lớn ổn → CLOSED</text>
             <text x="645" y="134" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#b45309">lỗi → OPEN lại</text>
 
             <path d="M230,80 L286,80" stroke="#505a68" stroke-width="2" marker-end="url(#m4f)"/>
-            <text x="258" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">lỗi &gt; ngưỡng</text>
+            <text x="258" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">lỗi nhiều</text>
 
             <path d="M490,80 L546,80" stroke="#505a68" stroke-width="2" marker-end="url(#m4f)"/>
             <text x="518" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#b45309">hết 30s</text>
 
             <path d="M645,142 C645,180 130,180 130,144" fill="none" stroke="#10b981" stroke-width="2" marker-end="url(#m4f)"/>
-            <text x="380" y="196" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">thử thành công</text>
+            <text x="380" y="196" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">thử thành công → đóng mạch, gọi bình thường</text>
+            <path d="M550,122 L494,122" stroke="#ef4444" stroke-width="2" marker-end="url(#m4f)"/>
+            <text x="522" y="138" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">thử lỗi</text>
 
-            <rect x="30" y="216" width="352" height="108" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <rect x="30" y="216" width="352" height="124" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="48" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Bulkhead — cô lập tài nguyên</text>
-            <text x="48" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Thread pool riêng cho từng dependency:</text>
-            <text x="48" y="278" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">/search   → 20 thread</text>
-            <text x="48" y="294" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">/payment  → 50 thread</text>
-            <text x="48" y="310" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">/recommend→ 10 thread</text>
+            <text x="48" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Mỗi dependency một nhóm thread riêng:</text>
+            <text x="48" y="280" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">gọi Search    → tối đa 20 thread</text>
+            <text x="48" y="296" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">gọi Payment   → tối đa 50 thread</text>
+            <text x="48" y="312" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">gọi Recommend → tối đa 10 thread</text>
+            <text x="48" y="330" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Recommend chậm chỉ làm đầy 10 thread của nó.</text>
 
-            <rect x="398" y="216" width="342" height="108" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <rect x="398" y="216" width="342" height="124" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="416" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Retry đúng cách</text>
-            <text x="416" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">✓ Chỉ retry lỗi tạm thời (5xx, timeout, 429)</text>
-            <text x="416" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">✓ Exponential backoff + full jitter</text>
-            <text x="416" y="292" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">✓ Tối đa 3 lần, có deadline tổng</text>
-            <text x="416" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">✗ Retry lỗi 4xx (400, 401, 404) — vô nghĩa</text>
-            <text x="416" y="322" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">✗ Retry khi đã hết deadline của request</text>
+            <text x="416" y="260" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">✓ Chỉ retry lỗi tạm thời (503, timeout, 429)</text>
+            <text x="416" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">✓ Chỉ retry thao tác idempotent (bài 4.6)</text>
+            <text x="416" y="292" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">✓ Backoff tăng dần + jitter, tối đa 3 lần</text>
+            <text x="416" y="310" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">✗ Retry lỗi 400, 401, 404: thử lại vẫn lỗi</text>
+            <text x="416" y="326" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#ef4444">✗ Retry khi request đã hết deadline</text>
           </svg>
-          <div class="diagram-cap">Hình 4.6 — Circuit breaker là state machine; bulkhead là hàng rào tài nguyên; retry là thuốc, không phải thức ăn</div>
+          <div class="diagram-cap">Hình 4.6 — Circuit breaker là máy trạng thái; bulkhead là vách ngăn tài nguyên; retry là thuốc, dùng quá liều sẽ hại</div>
         </div>
 
+        <p><span class="kw">Bulkhead</span> lấy tên từ các vách ngăn trong thân tàu thuỷ: một khoang bị thủng thì nước chỉ tràn vào khoang đó, tàu không chìm. Trong phần mềm, mỗi dependency được cấp một nhóm thread hoặc connection riêng có giới hạn. Recommendation chậm chỉ làm đầy 10 thread của nó, còn các thread dành cho Payment vẫn trống để phục vụ thanh toán.</p>
+
+        <p>Ví dụ cấu hình bằng thư viện Resilience4j (Java):</p>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">JAVA</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">// Resilience4j: cấu hình thực dụng cho production</span>&#10;CircuitBreakerConfig cb = CircuitBreakerConfig.custom()&#10;    .slidingWindowType(SlidingWindowType.COUNT_BASED)&#10;    .slidingWindowSize(<span class="c-num">50</span>)                 <span class="c-com">// xét 50 request gần nhất</span>&#10;    .minimumNumberOfCalls(<span class="c-num">20</span>)           <span class="c-com">// chưa đủ 20 thì chưa đánh giá</span>&#10;    .failureRateThreshold(<span class="c-num">50</span>)             <span class="c-com">// &gt; 50% lỗi → OPEN</span>&#10;    .slowCallDurationThreshold(Duration.ofSeconds(<span class="c-num">2</span>))&#10;    .slowCallRateThreshold(<span class="c-num">80</span>)              <span class="c-com">// chậm cũng tính là lỗi</span>&#10;    .waitDurationInOpenState(Duration.ofSeconds(<span class="c-num">30</span>))&#10;    .permittedNumberOfCallsInHalfOpenState(<span class="c-num">5</span>)&#10;    .build();&#10;&#10;RetryConfig retry = RetryConfig.custom()&#10;    .maxAttempts(<span class="c-num">3</span>)&#10;    .intervalFunction(IntervalFunction.ofExponentialRandomBackoff(&#10;        <span class="c-num">100</span>, <span class="c-num">2.0</span>, <span class="c-num">0.5</span>))   <span class="c-com">// 100ms, 200ms, 400ms ± 50% jitter</span>&#10;    .retryExceptions(IOException.class, TimeoutException.class)&#10;    .ignoreExceptions(BadRequestException.class)  <span class="c-com">// 4xx không retry</span>&#10;    .build();&#10;&#10;TimeLimiterConfig tl = TimeLimiterConfig.custom()&#10;    .timeoutDuration(Duration.ofMillis(<span class="c-num">800</span>))   <span class="c-com">// theo p99.9 của dependency</span>&#10;    .build();</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Java — Resilience4j</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">// Cấu hình thực dụng cho production</span>&#10;CircuitBreakerConfig cb = CircuitBreakerConfig.<span class="c-fn">custom</span>()&#10;    .<span class="c-fn">slidingWindowType</span>(SlidingWindowType.COUNT_BASED)&#10;    .<span class="c-fn">slidingWindowSize</span>(<span class="c-num">50</span>)                 <span class="c-com">// xét 50 lần gọi gần nhất</span>&#10;    .<span class="c-fn">minimumNumberOfCalls</span>(<span class="c-num">20</span>)              <span class="c-com">// chưa đủ 20 lần gọi thì chưa đánh giá</span>&#10;    .<span class="c-fn">failureRateThreshold</span>(<span class="c-num">50</span>)              <span class="c-com">// ≥ 50% lỗi → OPEN</span>&#10;    .<span class="c-fn">slowCallDurationThreshold</span>(Duration.<span class="c-fn">ofSeconds</span>(<span class="c-num">2</span>))&#10;    .<span class="c-fn">slowCallRateThreshold</span>(<span class="c-num">80</span>)             <span class="c-com">// ≥ 80% lần gọi chậm hơn 2s cũng → OPEN</span>&#10;    .<span class="c-fn">waitDurationInOpenState</span>(Duration.<span class="c-fn">ofSeconds</span>(<span class="c-num">30</span>))&#10;    .<span class="c-fn">permittedNumberOfCallsInHalfOpenState</span>(<span class="c-num">5</span>)&#10;    .<span class="c-fn">build</span>();&#10;&#10;RetryConfig retry = RetryConfig.<span class="c-fn">custom</span>()&#10;    .<span class="c-fn">maxAttempts</span>(<span class="c-num">3</span>)                         <span class="c-com">// tổng cộng 3 lần, tính cả lần đầu</span>&#10;    .<span class="c-fn">intervalFunction</span>(IntervalFunction.<span class="c-fn">ofExponentialRandomBackoff</span>(&#10;        <span class="c-num">100</span>, <span class="c-num">2.0</span>, <span class="c-num">0.5</span>))   <span class="c-com">// chờ ~100ms rồi ~200ms, mỗi lần lệch ngẫu nhiên ±50%</span>&#10;    .<span class="c-fn">retryExceptions</span>(IOException.class, TimeoutException.class)&#10;    .<span class="c-fn">ignoreExceptions</span>(BadRequestException.class)  <span class="c-com">// lỗi 4xx: không retry</span>&#10;    .<span class="c-fn">build</span>();&#10;&#10;TimeLimiterConfig tl = TimeLimiterConfig.<span class="c-fn">custom</span>()&#10;    .<span class="c-fn">timeoutDuration</span>(Duration.<span class="c-fn">ofMillis</span>(<span class="c-num">800</span>))   <span class="c-com">// dựa trên P99.9 thực đo của dependency</span>&#10;    .<span class="c-fn">build</span>();</code></pre>
         </div>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Retry storm — cách tự tay DDoS hệ thống của mình</div>
-            <p>Ba lớp retry chồng nhau: client retry 3 lần, gateway retry 3 lần, service retry 3 lần → mỗi request thực tế tạo ra <strong>27 lần gọi</strong> xuống DB. Khi DB chậm, lượng gọi tăng 27× làm DB chậm hơn nữa — vòng xoáy tử thần. Quy tắc: <strong>chỉ retry ở một tầng duy nhất</strong> (thường là tầng gần client nhất hoặc tầng gọi ra ngoài hệ thống của bạn), và luôn dùng <em>retry budget</em>: giới hạn retry ở 10–20% tổng request, vượt thì bỏ. Envoy/Istio có sẵn cấu hình <code>retry_budget</code>.</p>
+            <div class="callout-title">Retry storm — tự tay tấn công hệ thống của mình</div>
+            <p>Ba tầng cùng retry: client thử tối đa 3 lần, gateway thử tối đa 3 lần, service thử tối đa 3 lần. Khi database lỗi, mỗi request của người dùng biến thành 3 × 3 × 3 = <strong>27 lần gọi</strong> xuống database. Database đang chậm lại phải nhận gấp 27 lần tải, nên càng chậm hơn: một vòng xoáy đi xuống.</p>
+            <p>Quy tắc: <strong>chỉ retry ở một tầng</strong> (thường là tầng gần client nhất, hoặc tầng gọi ra hệ thống bên ngoài), và đặt <em>retry budget</em>: tổng số retry không vượt quá khoảng 10–20% số request bình thường, vượt thì bỏ không retry nữa. Envoy proxy có sẵn cấu hình <code>retry_budget</code>.</p>
           </div>
         </div>
 
         <h3>Fallback — trả lời gì khi không gọi được</h3>
+        <p><span class="kw">Fallback</span> là phương án dự phòng khi dependency không trả lời được. Fallback tốt giúp người dùng vẫn làm được việc chính, chỉ mất đi một phần phụ:</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Tình huống</th><th>Fallback tốt</th><th>Fallback tệ</th></tr></thead>
             <tbody>
-              <tr><td>Recommendation service chết</td><td>Trả danh sách "phổ biến" tĩnh, cache sẵn</td><td>Trả trang trắng, hoặc chờ 30s rồi lỗi</td></tr>
-              <tr><td>Search index chết</td><td>Trả kết quả từ DB bằng LIKE trên top sản phẩm</td><td>Báo "hệ thống bảo trì" cho toàn site</td></tr>
-              <tr><td>Payment gateway timeout</td><td>Đánh dấu PENDING, retry nền, thông báo "đang xử lý"</td><td>Báo thất bại — user thử lại và bị trừ tiền 2 lần</td></tr>
-              <tr><td>Avatar service chết</td><td>Trả ảnh placeholder</td><td>Broken image icon</td></tr>
-              <tr><td>View counter chết</td><td>Bỏ qua, hiển thị số cache cũ</td><td>Không load được trang video</td></tr>
+              <tr><td>Service gợi ý sản phẩm chết</td><td>Trả danh sách "phổ biến" đã cache sẵn</td><td>Trả trang trắng, hoặc chờ 30 giây rồi báo lỗi</td></tr>
+              <tr><td>Search index chết</td><td>Tìm tạm trong database trên một tập nhỏ (ví dụ top sản phẩm), có giới hạn để không làm quá tải database</td><td>Báo "hệ thống bảo trì" cho toàn bộ website</td></tr>
+              <tr><td>Cổng thanh toán timeout</td><td>Đánh dấu đơn là "đang xử lý", kiểm tra lại ở nền, báo người dùng chờ</td><td>Báo thất bại, người dùng bấm thử lại và bị trừ tiền hai lần</td></tr>
+              <tr><td>Service ảnh đại diện chết</td><td>Hiện ảnh mặc định</td><td>Hiện biểu tượng ảnh lỗi</td></tr>
+              <tr><td>Bộ đếm lượt xem chết</td><td>Bỏ qua, hiển thị số cũ trong cache</td><td>Không tải được cả trang video</td></tr>
             </tbody>
           </table>
+        </div>
+        <p>Cuối cùng, khi chính service của bạn quá tải, hãy chủ động <span class="kw">load shedding</span> (bớt tải): từ chối nhanh một phần request bằng lỗi <code>503</code> hoặc <code>429</code> (xem rate limiting ở bài 2.4), ưu tiên giữ request quan trọng như thanh toán. Từ chối nhanh một phần còn tốt hơn là cố nhận hết rồi chậm với tất cả mọi người.</p>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Một service chậm nguy hiểm hơn một service chết: nó giữ chặt thread và kéo các service gọi nó sập theo.</li>
+              <li>Mọi lời gọi mạng phải có timeout; chuỗi nhiều service thì truyền deadline.</li>
+              <li>Circuit breaker ngắt gọi khi lỗi nhiều; bulkhead chia tài nguyên riêng cho từng dependency.</li>
+              <li>Retry chỉ cho lỗi tạm thời và thao tác idempotent, ở một tầng, có backoff, jitter và retry budget. Luôn chuẩn bị fallback.</li>
+            </ul>
+          </div>
         </div>

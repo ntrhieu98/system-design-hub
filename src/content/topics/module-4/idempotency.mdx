@@ -1,91 +1,120 @@
 ---
 title: "Idempotency & exactly-once — bài học tốn tiền nhất"
-description: "Đây là phần mà sai sót gây thiệt hại tài chính trực tiếp. Một API thanh toán không idempotent + một lần retry = user bị trừ tiền hai lần."
+description: "Đây là phần mà sai sót gây thiệt hại tài chính trực tiếp. Một API thanh toán không idempotent cộng với một lần retry là người dùng bị trừ tiền hai lần."
 module: 4
 order: 6
 num: "4.6"
 sectionId: "idempotency"
 ---
-<p>Đây là phần mà sai sót gây thiệt hại tài chính trực tiếp. Một API thanh toán không idempotent + một lần retry = user bị trừ tiền hai lần. Không có cách nào "sửa" ngoài việc hoàn tiền và xin lỗi.</p>
+<p>Một thao tác là <span class="kw">idempotent</span> nếu làm một lần hay làm nhiều lần đều cho cùng một kết quả. Ví dụ đời thường: bấm nút gọi thang máy một lần hay mười lần thì thang cũng chỉ đến một lần. Ngược lại, bấm "Thanh toán" hai lần mà bị trừ tiền hai lần là thao tác <em>không</em> idempotent.</p>
+        <p>Đây là phần mà sai sót gây thiệt hại tài chính trực tiếp. Bài 4.1 và 4.5 đã cho thấy retry là bắt buộc trong hệ phân tán. Nhưng một API thanh toán không idempotent cộng với một lần retry là người dùng bị trừ tiền hai lần, và cách "sửa" duy nhất là hoàn tiền và xin lỗi.</p>
 
-        <h3>Vì sao "exactly-once delivery" là bất khả thi</h3>
-        <p>Client gửi request, không nhận được response (mạng đứt sau khi server xử lý). Client có hai lựa chọn, cả hai đều sai:</p>
+        <h3>Vì sao không thể đảm bảo "gửi đúng một lần"</h3>
+        <p>Client gửi request nhưng không nhận được trả lời. Có thể request bị mất, cũng có thể server đã xử lý xong nhưng câu trả lời bị mất trên đường về. Client không phân biệt được hai trường hợp này, nên chỉ có hai lựa chọn, và cả hai đều có rủi ro:</p>
         <ul class="list-bullet">
-          <li><strong>Gửi lại:</strong> nếu server đã xử lý → thực hiện 2 lần. (at-least-once)</li>
-          <li><strong>Không gửi lại:</strong> nếu server chưa xử lý → mất. (at-most-once)</li>
+          <li><strong>Gửi lại</strong>: nếu server đã xử lý rồi thì thành xử lý hai lần. Cách này gọi là <span class="kw">at-least-once</span> (ít nhất một lần).</li>
+          <li><strong>Không gửi lại</strong>: nếu server chưa nhận được thì yêu cầu bị mất. Cách này gọi là <span class="kw">at-most-once</span> (nhiều nhất một lần).</li>
         </ul>
-        <p>Đây là biểu hiện của <span class="kw">two generals problem</span>: không có giao thức nào trên mạng không tin cậy đảm bảo được cả hai bên cùng biết trạng thái. Nhưng — và đây là điểm quan trọng — <strong>exactly-once *processing* làm được</strong>, vì nó không phụ thuộc vào mạng mà vào việc ghi có điều kiện ở phía nhận.</p>
+        <p>Qua một mạng có thể mất message, không giao thức nào đảm bảo <em>gửi</em> đúng một lần (exactly-once delivery). Đây là một dạng của <span class="kw">two generals problem</span> (bài toán hai vị tướng): hai bên không bao giờ chắc chắn bên kia đã nhận được tin cuối cùng. Nhưng <strong>xử lý đúng một lần</strong> (exactly-once processing, hay effectively-once) thì làm được: client cứ gửi lại thoải mái (at-least-once), còn phía server nhận ra request trùng và không xử lý lần hai.</p>
+
+        <h3>Idempotency key</h3>
+        <p>Cách phổ biến nhất là <span class="kw">idempotency key</span>: client sinh một mã duy nhất (thường là UUID) cho mỗi ý định nghiệp vụ, ví dụ "thanh toán đơn #123", rồi gửi kèm trong header <code>Idempotency-Key</code>. Mọi lần retry của cùng ý định đó dùng <strong>cùng một key</strong>. Server lưu các key đã gặp; gặp lại key cũ thì trả lại kết quả đã lưu thay vì xử lý lại. Stripe, Adyen và nhiều cổng thanh toán khác đều dùng cách này.</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 350" role="img" aria-label="Luồng xử lý idempotency key với bảng dedupe và các trạng thái in-progress completed">
+          <svg viewBox="0 0 760 372" role="img" aria-label="Luồng xử lý idempotency key: API server chiếm key trong bảng dedupe trước, chỉ gọi payment khi chiếm được, lần retry trả lại kết quả đã lưu">
             <defs>
               <marker id="m4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <rect x="16" y="30" width="150" height="70" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="91" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Client</text>
-            <text x="91" y="74" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">Idempotency-Key:</text>
-            <text x="91" y="88" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">uuid-abc-123</text>
+            <rect x="16" y="40" width="150" height="70" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="91" y="64" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Client</text>
+            <text x="91" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">Idempotency-Key:</text>
+            <text x="91" y="98" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">uuid-abc-123</text>
 
-            <rect x="196" y="30" width="170" height="70" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="281" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">API Server</text>
-            <text x="281" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">tra bảng dedupe</text>
+            <rect x="220" y="40" width="170" height="70" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="305" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">API Server</text>
+            <text x="305" y="90" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">kiểm tra key trước khi làm</text>
 
-            <rect x="396" y="30" width="180" height="70" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="486" y="54" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">idempotency_keys</text>
-            <text x="486" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">UNIQUE(key, user_id)</text>
-            <text x="486" y="90" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">status, response_body</text>
+            <rect x="500" y="14" width="244" height="58" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="622" y="38" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">idempotency_keys</text>
+            <text x="622" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">khoá chính (user_id, key), status, response</text>
 
-            <rect x="606" y="30" width="138" height="70" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="675" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Payment svc</text>
-            <text x="675" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">thực thi 1 lần</text>
+            <rect x="500" y="82" width="244" height="46" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="622" y="102" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Payment</text>
+            <text x="622" y="118" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">chỉ thực thi đúng một lần</text>
 
-            <path d="M166,65 L194,65" stroke="#505a68" stroke-width="2" marker-end="url(#m4g)"/>
-            <path d="M366,65 L394,65" stroke="#505a68" stroke-width="2" marker-end="url(#m4g)"/>
-            <path d="M576,65 L604,65" stroke="#505a68" stroke-width="2" marker-end="url(#m4g)"/>
+            <path d="M166,75 L218,75" stroke="#505a68" stroke-width="2" marker-end="url(#m4g)"/>
+            <path d="M390,62 L498,44" stroke="#505a68" stroke-width="2" marker-end="url(#m4g)"/>
+            <text x="440" y="42" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">① chiếm key</text>
+            <path d="M390,90 L498,104" stroke="#505a68" stroke-width="2" marker-end="url(#m4g)"/>
+            <text x="436" y="130" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">② chỉ khi chiếm được</text>
 
-            <rect x="16" y="126" width="352" height="96" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Lần gọi 1 — key chưa tồn tại</text>
-            <text x="34" y="170" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">INSERT ... status='in_progress'</text>
-            <text x="34" y="186" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ thực thi payment → 'completed' + lưu response</text>
-            <text x="34" y="206" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">✓ IPayment đã xong đúng 1 lần</text>
+            <rect x="16" y="146" width="352" height="96" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="170" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Lần gọi 1 — key chưa tồn tại</text>
+            <text x="34" y="190" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">INSERT ... status='in_progress'</text>
+            <text x="34" y="206" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ thực hiện thanh toán → 'completed' + lưu response</text>
+            <text x="34" y="226" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">✓ Thanh toán xong đúng một lần</text>
 
-            <rect x="388" y="126" width="356" height="96" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="406" y="150" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Lần gọi 2 — cùng key (retry)</text>
-            <text x="406" y="170" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">SELECT → status='completed'</text>
-            <text x="406" y="186" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ trả lại response_body đã lưu, KHÔNG thực thi</text>
-            <text x="406" y="206" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">✓ Client nhận cùng kết quả, không trừ tiền lần 2</text>
+            <rect x="388" y="146" width="356" height="96" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="406" y="170" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Lần gọi 2 — cùng key (retry)</text>
+            <text x="406" y="190" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">INSERT xung đột → đọc status='completed'</text>
+            <text x="406" y="206" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ trả lại response đã lưu, KHÔNG thực hiện lại</text>
+            <text x="406" y="226" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">✓ Client nhận cùng kết quả, không bị trừ tiền lần 2</text>
 
-            <rect x="16" y="238" width="728" height="96" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="262" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Ba trạng thái, ba cách xử lý</text>
-            <text x="34" y="284" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">in_progress  → 409 Conflict "đang xử lý" (client chờ và thử lại sau 1s)</text>
-            <text x="34" y="302" font-family="JetBrains Mono, monospace" font-size="9" fill="#10b981">completed    → 200 + response gốc (kể cả khi response gốc là lỗi 4xx)</text>
-            <text x="34" y="320" font-family="JetBrains Mono, monospace" font-size="9" fill="#ef4444">failed       → cho phép thử lại với cùng key (hoặc yêu cầu key mới, tuỳ nghiệp vụ)</text>
+            <rect x="16" y="258" width="728" height="96" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Gặp lại key cũ: xử lý theo trạng thái</text>
+            <text x="34" y="304" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">in_progress → 409 Conflict "đang xử lý" (client chờ rồi thử lại)</text>
+            <text x="34" y="322" font-family="JetBrains Mono, monospace" font-size="9" fill="#10b981">completed   → trả lại đúng mã và body đã lưu (kể cả khi đó là lỗi 4xx)</text>
+            <text x="34" y="340" font-family="JetBrains Mono, monospace" font-size="9" fill="#ef4444">failed      → cho thử lại với cùng key, hoặc bắt dùng key mới (tuỳ nghiệp vụ)</text>
           </svg>
           <div class="diagram-cap">Hình 4.7 — Idempotency key biến "at-least-once" thành "effectively-once" ở tầng ứng dụng</div>
         </div>
 
+        <p>Khi nghiệp vụ nằm cùng database với bảng key, cách đơn giản và an toàn nhất là làm tất cả trong <strong>một transaction</strong>:</p>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">SQL</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">-- Bảng dedupe: tối giản và đúng</span>&#10;<span class="c-key">CREATE TABLE</span> idempotency_keys (&#10;  user_id       <span class="c-key">BIGINT</span>      <span class="c-key">NOT NULL</span>,&#10;  key           <span class="c-key">TEXT</span>        <span class="c-key">NOT NULL</span>,&#10;  request_hash  <span class="c-key">TEXT</span>        <span class="c-key">NOT NULL</span>,  <span class="c-com">-- phát hiện dùng lại key với body khác</span>&#10;  status        <span class="c-key">TEXT</span>        <span class="c-key">NOT NULL</span>,  <span class="c-com">-- in_progress | completed | failed</span>&#10;  response_code <span class="c-key">INT</span>,&#10;  response_body <span class="c-key">JSONB</span>,&#10;  created_at    <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">DEFAULT</span> now(),&#10;  expires_at    <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">NOT NULL</span>,   <span class="c-com">-- TTL 24h, dọn bằng job</span>&#10;  <span class="c-key">PRIMARY KEY</span> (user_id, key)&#10;);&#10;&#10;<span class="c-com">-- Bước 1: chiếm key (atomic nhờ PRIMARY KEY)</span>&#10;<span class="c-key">INSERT INTO</span> idempotency_keys (user_id, key, request_hash, status, expires_at)&#10;<span class="c-key">VALUES</span> (<span class="c-num">42</span>, <span class="c-str">'uuid-abc-123'</span>, <span class="c-str">'sha256:...'</span>, <span class="c-str">'in_progress'</span>, now() + <span class="c-key">interval</span> <span class="c-str">'24 hours'</span>)&#10;<span class="c-key">ON CONFLICT</span> (user_id, key) <span class="c-key">DO NOTHING</span>&#10;<span class="c-key">RETURNING</span> id;&#10;&#10;<span class="c-com">-- Không có row trả về = key đã tồn tại → đọc và trả kết quả cũ</span>&#10;<span class="c-com">-- Có row = ta thắng, được phép thực thi nghiệp vụ</span>&#10;&#10;<span class="c-com">-- Bước 2: sau khi nghiệp vụ xong, ghi kết quả (cùng transaction với nghiệp vụ!)</span>&#10;<span class="c-key">BEGIN</span>;&#10;  <span class="c-key">UPDATE</span> accounts <span class="c-key">SET</span> balance = balance - <span class="c-num">99000</span> <span class="c-key">WHERE</span> id = <span class="c-num">42</span>;&#10;  <span class="c-key">INSERT INTO</span> ledger (account_id, amount, ref) <span class="c-key">VALUES</span> (<span class="c-num">42</span>, -<span class="c-num">99000</span>, <span class="c-str">'uuid-abc-123'</span>);&#10;  <span class="c-key">UPDATE</span> idempotency_keys <span class="c-key">SET</span> status = <span class="c-str">'completed'</span>,&#10;         response_code = <span class="c-num">200</span>, response_body = <span class="c-str">'&#123;"ok":true&#125;'</span>&#10;   <span class="c-key">WHERE</span> user_id = <span class="c-num">42</span> <span class="c-key">AND</span> key = <span class="c-str">'uuid-abc-123'</span>;&#10;<span class="c-key">COMMIT</span>;</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">SQL — PostgreSQL</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">-- Bảng lưu các key đã gặp</span>&#10;<span class="c-key">CREATE TABLE</span> idempotency_keys (&#10;  user_id       <span class="c-key">BIGINT</span>      <span class="c-key">NOT NULL</span>,&#10;  key           <span class="c-key">TEXT</span>        <span class="c-key">NOT NULL</span>,&#10;  request_hash  <span class="c-key">TEXT</span>        <span class="c-key">NOT NULL</span>,  <span class="c-com">-- phát hiện dùng lại key cho request khác</span>&#10;  status        <span class="c-key">TEXT</span>        <span class="c-key">NOT NULL</span>,  <span class="c-com">-- in_progress | completed | failed</span>&#10;  response_code <span class="c-key">INT</span>,&#10;  response_body <span class="c-key">JSONB</span>,&#10;  created_at    <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">NOT NULL</span> <span class="c-key">DEFAULT</span> now(),&#10;  expires_at    <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">NOT NULL</span>,  <span class="c-com">-- ví dụ sau 24h, có job dọn định kỳ</span>&#10;  <span class="c-key">PRIMARY KEY</span> (user_id, key)&#10;);&#10;&#10;<span class="c-key">BEGIN</span>;&#10;<span class="c-com">-- Bước 1: chiếm key. PRIMARY KEY đảm bảo chỉ một request chiếm được</span>&#10;<span class="c-key">INSERT INTO</span> idempotency_keys (user_id, key, request_hash, status, expires_at)&#10;<span class="c-key">VALUES</span> (<span class="c-num">42</span>, <span class="c-str">'uuid-abc-123'</span>, <span class="c-str">'sha256:...'</span>, <span class="c-str">'in_progress'</span>, now() + <span class="c-key">interval</span> <span class="c-str">'24 hours'</span>)&#10;<span class="c-key">ON CONFLICT</span> (user_id, key) <span class="c-key">DO NOTHING</span>&#10;<span class="c-key">RETURNING</span> key;&#10;<span class="c-com">-- Không có dòng trả về: key đã có → ROLLBACK, đọc response đã lưu và trả lại</span>&#10;<span class="c-com">-- Có dòng trả về: đây là lần đầu → làm nghiệp vụ</span>&#10;&#10;<span class="c-com">-- Bước 2: nghiệp vụ (ứng dụng kiểm tra số dòng bị ảnh hưởng để biết đủ tiền hay không)</span>&#10;<span class="c-key">UPDATE</span> accounts <span class="c-key">SET</span> balance = balance - <span class="c-num">99000</span>&#10; <span class="c-key">WHERE</span> id = <span class="c-num">42</span> <span class="c-key">AND</span> balance &gt;= <span class="c-num">99000</span>;&#10;<span class="c-key">INSERT INTO</span> ledger (account_id, amount, ref) <span class="c-key">VALUES</span> (<span class="c-num">42</span>, -<span class="c-num">99000</span>, <span class="c-str">'uuid-abc-123'</span>);&#10;&#10;<span class="c-com">-- Bước 3: lưu kết quả để trả lại cho các lần retry</span>&#10;<span class="c-key">UPDATE</span> idempotency_keys&#10;   <span class="c-key">SET</span> status = <span class="c-str">'completed'</span>, response_code = <span class="c-num">200</span>, response_body = <span class="c-str">'&#123;"ok":true&#125;'</span>&#10; <span class="c-key">WHERE</span> user_id = <span class="c-num">42</span> <span class="c-key">AND</span> key = <span class="c-str">'uuid-abc-123'</span>;&#10;<span class="c-key">COMMIT</span>;</code></pre>
         </div>
+        <p>Vì tất cả nằm trong một transaction, hoặc cả ba bước cùng thành công, hoặc không bước nào có hiệu lực. Nếu hai request trùng key đến cùng lúc, lệnh <code>INSERT</code> của request thứ hai phải chờ request thứ nhất commit, rồi gặp xung đột và không làm gì, nên không bao giờ trừ tiền hai lần.</p>
+        <p>Khi nghiệp vụ là gọi ra <strong>hệ thống bên ngoài</strong> (ví dụ cổng thanh toán của ngân hàng), bạn không thể bọc lời gọi đó trong transaction của database mình. Lúc đó làm theo ba bước tách rời như Hình 4.7: chiếm key với <code>in_progress</code> và commit ngay, gọi ra ngoài (truyền luôn idempotency key cho bên kia nếu họ hỗ trợ), rồi cập nhật <code>completed</code> hoặc <code>failed</code>. Cần thêm một job xử lý các key bị kẹt ở <code>in_progress</code> quá lâu (do server chết giữa chừng): hỏi lại bên ngoài xem giao dịch đã thành công chưa rồi cập nhật cho đúng.</p>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Bốn cái bẫy của idempotency</div>
-            <p><strong>1. Client tự sinh key mỗi lần retry:</strong> vô dụng hoàn toàn — key phải sinh một lần cho mỗi <em>ý định</em> nghiệp vụ (khi user bấm nút), rồi dùng lại cho mọi lần retry. <strong>2. Không có TTL:</strong> bảng phình vô hạn; đặt 24h và có job dọn. <strong>3. Không lưu response:</strong> lần retry thứ hai trả "đang xử lý" mãi mãi dù đã xong — phải lưu cả body. <strong>4. Không kiểm tra body hash:</strong> client lỡ dùng lại key cho request khác (bug) → bạn trả nhầm kết quả của giao dịch trước. Luôn so sánh hash và trả 422 nếu khác.</p>
+            <ol class="list-num">
+              <li><strong>Sinh key mới mỗi lần retry</strong>: vô dụng hoàn toàn. Key phải được sinh một lần cho mỗi <em>ý định</em> (khi người dùng bấm nút), rồi dùng lại cho mọi lần retry.</li>
+              <li><strong>Không có thời hạn</strong>: bảng phình to mãi. Đặt thời hạn, ví dụ 24 giờ, và có job dọn dẹp.</li>
+              <li><strong>Không lưu response</strong>: lần retry không biết trả gì cho client. Phải lưu cả mã trạng thái và body.</li>
+              <li><strong>Không kiểm tra nội dung request</strong>: client lỡ dùng lại key cho một request khác (do bug), và bạn trả nhầm kết quả của giao dịch trước. Hãy lưu hash của body, gặp key cũ mà hash khác thì trả <code>422</code>.</li>
+            </ol>
           </div>
         </div>
 
-        <h3>Idempotency tự nhiên — khi không cần key</h3>
-        <p>Một số thao tác đã idempotent theo bản chất, không cần key:</p>
+        <h3>Phía consumer của message queue</h3>
+        <p>Message queue như Kafka, RabbitMQ, SQS thường giao message theo kiểu at-least-once (bài 2.5): consumer xử lý xong nhưng chết trước khi kịp xác nhận, thì message được giao lại. Vì vậy consumer cũng phải idempotent. Cách làm tương tự: mỗi message có một ID duy nhất; trong cùng transaction với việc xử lý, ghi ID đó vào bảng <code>processed_messages</code> có khoá chính là ID. Gặp ID đã có thì bỏ qua. Kỹ thuật này đôi khi gọi là <em>inbox pattern</em>, đối xứng với outbox ở phía gửi (bài 3.7).</p>
+
+        <h3>Idempotent tự nhiên — khi không cần key</h3>
+        <p>Một số thao tác vốn đã idempotent, không cần key:</p>
         <ul class="list-check">
-          <li><code>SET balance = 100</code> (giá trị tuyệt đối) thay vì <code>balance += 10</code> (tương đối).</li>
-          <li><code>PUT /users/42 &#123;name: "An"&#125;</code> thay vì <code>POST /users</code>.</li>
-          <li><code>UPDATE orders SET status='shipped' WHERE id=1 AND status='packed'</code> — có điều kiện, lần 2 không match nên không đổi.</li>
-          <li><code>DELETE FROM x WHERE id=1</code> — xoá 2 lần kết quả như nhau.</li>
-          <li><code>ON CONFLICT DO NOTHING</code> / <code>UPSERT</code> thay vì INSERT thuần.</li>
+          <li><code>SET balance = 100</code> (gán giá trị tuyệt đối), thay vì <code>balance = balance + 10</code> (cộng thêm).</li>
+          <li><code>PUT /users/42 &#123;name: "An"&#125;</code> (ghi đè toàn bộ tài nguyên), thay vì <code>POST /users</code> (tạo mới).</li>
+          <li><code>UPDATE orders SET status='shipped' WHERE id=1 AND status='packed'</code>: có điều kiện, lần thứ hai không khớp dòng nào nên không đổi gì.</li>
+          <li><code>DELETE FROM x WHERE id=1</code>: xoá hai lần thì dữ liệu cuối cùng vẫn như nhau (dù lần hai có thể trả 404).</li>
+          <li><code>INSERT ... ON CONFLICT DO NOTHING</code> hoặc upsert, thay vì <code>INSERT</code> thuần.</li>
         </ul>
-        <p>Nhưng <code>balance += 10</code>, <code>POST /orders</code>, <code>count++</code> thì <strong>không</strong> — phải có key.</p>
+        <p>Còn <code>balance = balance + 10</code>, <code>POST /orders</code>, <code>count++</code> thì <strong>không</strong> idempotent: phải có key hoặc điều kiện.</p>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Không đảm bảo được gửi đúng một lần, nhưng xử lý đúng một lần thì được: gửi lại thoải mái, phía nhận bỏ qua bản trùng.</li>
+              <li>Idempotency key được sinh một lần cho mỗi ý định, và dùng lại cho mọi lần retry.</li>
+              <li>Chiếm key nhờ ràng buộc unique, lưu response, có thời hạn, kiểm tra hash của request.</li>
+              <li>Consumer của queue cũng phải idempotent; ưu tiên thao tác idempotent tự nhiên khi có thể.</li>
+            </ul>
+          </div>
+        </div>

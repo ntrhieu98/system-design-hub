@@ -1,110 +1,150 @@
 ---
 title: "CAP, PACELC và sự thật bị hiểu sai nhiều nhất"
-description: "CAP được trích dẫn nhiều nhất và hiểu sai nhiều nhất trong toàn bộ ngành. Định lý nói: khi xảy ra network partition, một hệ phân tán không thể đồng thời đảm bảo Consistency (linearizability) và Availability."
+description: "CAP được trích dẫn nhiều nhất và cũng bị hiểu sai nhiều nhất. Định lý nói: khi mạng bị chia cắt (network partition), hệ phân tán không thể vừa đảm bảo Consistency (linearizability) vừa đảm bảo Availability. PACELC bổ sung trade-off giữa độ trễ và tính nhất quán lúc mạng bình thường."
 module: 4
 order: 2
 num: "4.2"
 sectionId: "cap"
 ---
-<p>CAP được trích dẫn nhiều nhất và hiểu sai nhiều nhất trong toàn bộ ngành. Định lý nói: khi xảy ra <span class="kw">network partition</span>, một hệ phân tán <strong>không thể</strong> đồng thời đảm bảo Consistency (linearizability) và Availability. Không có partition thì không phải chọn.</p>
+<p>Bài 0.7 đã giới thiệu CAP và PACELC ở mức trực giác. Bài này đi sâu hơn: định nghĩa chính xác từng chữ cái, những cách hiểu sai phổ biến, và cách dùng chúng để ra quyết định thiết kế.</p>
+        <p>Phát biểu đúng của CAP: khi xảy ra <span class="kw">network partition</span> (mạng bị chia cắt, các node chia thành những nhóm không liên lạc được với nhau), một hệ phân tán <strong>không thể</strong> vừa đảm bảo Consistency vừa đảm bảo Availability. Khi không có partition thì không phải chọn giữa hai thứ này.</p>
+        <p>Vì sao? Giả sử có hai node, mạng giữa chúng bị đứt, và client vừa ghi <code>x = 2</code> vào node 1. Một client khác hỏi node 2 giá trị của <code>x</code>. Node 2 không biết <code>x</code> đã đổi, nên chỉ có hai cách: trả lời giá trị cũ (giữ A, mất C), hoặc từ chối trả lời cho đến khi liên lạc lại được với node 1 (giữ C, mất A). Không có lựa chọn thứ ba.</p>
 
         <h3>Ba chữ cái — định nghĩa chính xác</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Chữ</th><th>Nghĩa chính xác</th><th>Hiểu sai phổ biến</th></tr></thead>
             <tbody>
-              <tr><td><strong>C</strong></td><td><em>Linearizability</em>: mọi read thấy write gần nhất đã hoàn thành, toàn cục, theo thời gian thực</td><td>"ACID C" (ràng buộc dữ liệu trong 1 DB) — khác hoàn toàn</td></tr>
-              <tr><td><strong>A</strong></td><td>Mọi request tới node còn sống đều nhận được response <em>không lỗi</em> (không cam kết dữ liệu mới nhất)</td><td>"Hệ thống luôn chạy" — không, chỉ là "không trả lỗi"</td></tr>
-              <tr><td><strong>P</strong></td><td>Mạng chia cắt khiến các node không nói chuyện được</td><td>"Chọn P hay không" — P xảy ra ngoài ý muốn, không phải lựa chọn</td></tr>
+              <tr><td><strong>C</strong></td><td><em>Linearizability</em>: hệ thống hành xử như chỉ có một bản dữ liệu duy nhất. Một lần ghi đã hoàn thành thì mọi lần đọc bắt đầu sau đó, ở bất kỳ node nào, đều thấy nó</td><td>Nhầm với chữ C trong ACID (bài 0.5). C của ACID là dữ liệu luôn thoả các ràng buộc (ví dụ số dư không âm), không liên quan đến bản sao</td></tr>
+              <tr><td><strong>A</strong></td><td>Mọi request tới một node còn sống đều nhận được câu trả lời <em>không phải lỗi</em>, dù có thể không phải dữ liệu mới nhất</td><td>Nhầm với "uptime 99,99%". Đây là định nghĩa rất khắt khe: <em>mọi</em> node còn sống đều phải trả lời được</td></tr>
+              <tr><td><strong>P</strong></td><td>Hệ thống tiếp tục chạy khi message giữa các node bị mất hoặc chậm tuỳ ý</td><td>Nghĩ rằng có thể "chọn không cần P". Partition xảy ra ngoài ý muốn, nên với hệ phân tán thật, P là bắt buộc</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Một hệ quả ít người để ý: hệ thống "CP" vẫn có thể <strong>sẵn sàng cao trong thực tế</strong>. Ví dụ cụm etcd 5 node bị chia thành nhóm 3 và nhóm 2: nhóm 3 node vẫn có đa số nên tiếp tục phục vụ, chỉ những client bị kẹt ở phía nhóm 2 mới nhận lỗi. Theo định nghĩa CAP, như vậy đã là "mất A", nhưng phần lớn người dùng không hề nhận ra.</p>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">"Chọn 2 trong 3" là câu trả lời của người chưa hiểu CAP</div>
-            <p>P không phải thứ bạn chọn — mạng sẽ partition dù bạn muốn hay không. Vì vậy lựa chọn thật sự chỉ là: <strong>khi có partition, bạn hy sinh C hay A?</strong> Hệ thống CP (HDFS, etcd, Spanner) từ chối phục vụ khi mất quorum. Hệ thống AP (Cassandra, DynamoDB, Riak) vẫn phục vụ nhưng có thể trả dữ liệu cũ. Và trong 99,9% thời gian không có partition, câu hỏi CAP <em>không áp dụng gì cả</em> — đó là lúc PACELC phát huy tác dụng.</p>
+            <div class="callout-title">"Chọn 2 trong 3" là cách hiểu sai</div>
+            <p>P không phải thứ bạn chọn: mạng sẽ bị chia cắt dù bạn muốn hay không (switch hỏng, cấu hình firewall sai, một node bị treo do GC lâu cũng trông như partition). Lựa chọn thật sự chỉ là: <strong>khi có partition, bạn hy sinh C hay A?</strong></p>
+            <ul class="list-bullet">
+              <li><strong>CP</strong> (etcd, ZooKeeper, Spanner, CockroachDB): phía không có đa số node từ chối phục vụ.</li>
+              <li><strong>AP</strong> (Cassandra, Riak, DynamoDB ở chế độ mặc định): vẫn phục vụ ở mọi phía, có thể trả dữ liệu cũ, xung đột được gộp sau khi mạng nối lại.</li>
+            </ul>
+            <p>Phần lớn thời gian mạng không bị chia cắt, và lúc đó CAP không nói gì cả. Đó là chỗ PACELC phát huy tác dụng.</p>
           </div>
         </div>
 
-        <h3>PACELC — mô hình hữu ích hơn nhiều</h3>
-        <p><strong>P</strong>artition → <strong>A</strong> hoặc <strong>C</strong>; <strong>E</strong>lse → <strong>L</strong> hoặc <strong>C</strong>. Nhánh ELC mô tả hành vi hằng ngày, khi mọi thứ bình thường: bạn vẫn phải chọn giữa <em>latency</em> và <em>consistency</em>.</p>
+        <h3>PACELC — mô hình hữu ích hơn</h3>
+        <p>Daniel Abadi đề xuất PACELC: nếu có <strong>P</strong>artition, chọn <strong>A</strong> hoặc <strong>C</strong>; còn lại (<strong>E</strong>lse), chọn <strong>L</strong>atency hoặc <strong>C</strong>onsistency. Vế sau mô tả hành vi hằng ngày: ngay cả khi mạng hoàn toàn ổn, việc chép dữ liệu sang bản sao vẫn tốn thời gian. Muốn mọi lần đọc đều thấy dữ liệu mới nhất, bạn phải chờ đồng bộ hoặc hỏi leader ở xa, tức là chậm hơn. Muốn nhanh, bạn đọc bản sao gần nhất và chấp nhận có lúc dữ liệu hơi cũ.</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 380" role="img" aria-label="Cây quyết định PACELC phân loại các cơ sở dữ liệu theo hành vi khi có partition và khi bình thường">
-            <defs>
-              <marker id="m4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
-              </marker>
-            </defs>
-            <rect x="286" y="14" width="188" height="46" rx="9" fill="#151515" stroke="#151515" stroke-width="2"/>
-            <text x="380" y="43" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#f4d77c">Có partition?</text>
+          <svg viewBox="0 0 760 392" role="img" aria-label="PACELC: hai câu hỏi khi có partition và khi bình thường, cùng bảng phân loại bốn nhóm cơ sở dữ liệu">
+            <text x="20" y="24" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">PACELC = hai câu hỏi độc lập</text>
 
-            <path d="M330,60 C300,80 220,80 190,104" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4b)"/>
-            <path d="M430,60 C460,80 540,80 570,104" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4b)"/>
-            <text x="228" y="86" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="700" fill="#10b981">CÓ</text>
-            <text x="530" y="86" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="700" fill="#ef4444">KHÔNG</text>
+            <rect x="20" y="38" width="350" height="136" rx="10" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="38" y="62" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">P — Khi mạng bị chia cắt</text>
+            <text x="38" y="80" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Các nhóm node không liên lạc được với nhau</text>
+            <rect x="34" y="92" width="322" height="32" rx="7" fill="#fff" stroke="#151515" stroke-width="1.5"/>
+            <text x="46" y="112" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#2563eb">PC</text>
+            <text x="76" y="112" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#151515">Phía thiểu số từ chối phục vụ</text>
+            <rect x="34" y="132" width="322" height="32" rx="7" fill="#fff" stroke="#151515" stroke-width="1.5"/>
+            <text x="46" y="152" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#b45309">PA</text>
+            <text x="76" y="152" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#151515">Vẫn trả lời, có thể trả dữ liệu cũ</text>
 
-            <rect x="60" y="108" width="260" height="46" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="190" y="130" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Hy sinh Availability → CP</text>
-            <text x="190" y="146" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">từ chối phục vụ khi mất quorum</text>
+            <rect x="390" y="38" width="350" height="136" rx="10" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="408" y="62" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">E — Khi mạng bình thường (Else)</text>
+            <text x="408" y="80" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Chép dữ liệu sang bản sao vẫn tốn thời gian</text>
+            <rect x="404" y="92" width="322" height="32" rx="7" fill="#fff" stroke="#151515" stroke-width="1.5"/>
+            <text x="416" y="112" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#2563eb">EC</text>
+            <text x="446" y="112" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#151515">Chờ đồng bộ / hỏi leader → chậm hơn</text>
+            <rect x="404" y="132" width="322" height="32" rx="7" fill="#fff" stroke="#151515" stroke-width="1.5"/>
+            <text x="416" y="152" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#b45309">EL</text>
+            <text x="446" y="152" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#151515">Đọc bản sao gần nhất → nhanh, có thể cũ</text>
 
-            <rect x="440" y="108" width="260" height="46" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="570" y="130" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Hy sinh Consistency → AP</text>
-            <text x="570" y="146" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">vẫn trả lời, có thể dữ liệu cũ</text>
+            <rect x="150" y="194" width="290" height="28" rx="6" fill="#151515"/>
+            <text x="295" y="213" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#f4d77c">EC — ưu tiên nhất quán</text>
+            <rect x="450" y="194" width="290" height="28" rx="6" fill="#151515"/>
+            <text x="595" y="213" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#f4d77c">EL — ưu tiên độ trễ thấp</text>
 
-            <path d="M150,154 C120,176 100,180 90,204" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4b)"/>
-            <path d="M230,154 C260,176 280,180 290,204" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4b)"/>
-            <path d="M530,154 C500,176 480,180 470,204" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4b)"/>
-            <path d="M610,154 C640,176 660,180 670,204" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m4b)"/>
+            <rect x="20" y="228" width="120" height="62" rx="6" fill="#151515"/>
+            <text x="80" y="256" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#f4d77c">PC</text>
+            <text x="80" y="274" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ffffff">ưu tiên nhất quán</text>
+            <rect x="20" y="296" width="120" height="62" rx="6" fill="#151515"/>
+            <text x="80" y="324" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#f4d77c">PA</text>
+            <text x="80" y="342" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ffffff">ưu tiên sẵn sàng</text>
 
-            <rect x="16" y="208" width="148" height="72" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="90" y="232" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PC / EC</text>
-            <text x="90" y="250" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">etcd, ZooKeeper</text>
-            <text x="90" y="266" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Spanner, Cockroach</text>
+            <rect x="150" y="228" width="290" height="62" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="295" y="252" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PC / EC</text>
+            <text x="295" y="272" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">etcd, Spanner, CockroachDB</text>
 
-            <rect x="180" y="208" width="148" height="72" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="254" y="232" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PC / EL</text>
-            <text x="254" y="250" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">MongoDB (w:1)</text>
-            <text x="254" y="266" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Postgres async replica</text>
+            <rect x="450" y="228" width="290" height="62" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="595" y="252" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PC / EL</text>
+            <text x="595" y="272" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">MongoDB ghi majority + đọc từ secondary</text>
 
-            <rect x="360" y="208" width="148" height="72" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="434" y="232" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PA / EL</text>
-            <text x="434" y="250" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Cassandra, Riak</text>
-            <text x="434" y="266" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">DynamoDB (default)</text>
+            <rect x="150" y="296" width="290" height="62" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="295" y="320" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PA / EC</text>
+            <text x="295" y="340" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Hiếm gặp (ví dụ hay nhắc: Hazelcast)</text>
 
-            <rect x="524" y="208" width="220" height="72" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="634" y="232" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PA / EC</text>
-            <text x="634" y="250" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Hiếm: vẫn phục vụ nhưng</text>
-            <text x="634" y="266" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">đọc luôn từ leader (Spanner read-only)</text>
+            <rect x="450" y="296" width="290" height="62" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="595" y="320" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PA / EL</text>
+            <text x="595" y="340" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Cassandra, Riak, DynamoDB (mặc định)</text>
 
-            <rect x="16" y="300" width="728" height="66" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="324" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Điểm mấu chốt trong phỏng vấn</text>
-            <text x="34" y="344" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Đừng hỏi "chọn C hay A". Hãy hỏi "với entity này, khi mất kết nối giữa 2 DC, ta muốn từ chối ghi hay chấp nhận dữ liệu phân kỳ?".</text>
-            <text x="34" y="360" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Với số dư tài khoản: từ chối. Với lượt like: chấp nhận, merge sau. Hai entity trong cùng hệ thống có thể chọn khác nhau.</text>
+            <text x="20" y="380" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Phân loại theo cấu hình thường gặp. Nhiều hệ thống chỉnh được: DynamoDB có strongly consistent read, Cassandra có mức QUORUM (bài 3.6).</text>
           </svg>
-          <div class="diagram-cap">Hình 4.2 — PACELC: nhánh E (bình thường) mới là nhánh quyết định trải nghiệm người dùng</div>
+          <div class="diagram-cap">Hình 4.2 — PACELC: vế E (lúc bình thường) mới là thứ người dùng cảm nhận hằng ngày</div>
         </div>
 
-        <h3>Năm mức nhất quán — ngôn ngữ chung để nói chuyện</h3>
+        <h3>Các mức nhất quán — ngôn ngữ chung để trao đổi</h3>
+        <p>Giữa "nhất quán tuyệt đối" và "rồi sẽ nhất quán" còn nhiều mức ở giữa. Xếp từ mạnh đến yếu:</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Mức</th><th>Đảm bảo</th><th>Chi phí</th><th>Ví dụ dùng</th></tr></thead>
             <tbody>
-              <tr><td><strong>Linearizable</strong></td><td>Như một máy duy nhất, thời gian thực</td><td>Cao nhất: cần consensus hoặc leader đơn</td><td>Số dư, khoá phân tán, bầu leader</td></tr>
-              <tr><td><strong>Sequential</strong></td><td>Mọi client thấy cùng một thứ tự, không cần đúng thời gian thực</td><td>Cao</td><td>Log system, event ordering</td></tr>
-              <tr><td><strong>Causal</strong></td><td>Giữ nhân quả: không thấy trả lời trước câu hỏi</td><td>Trung bình (vector clock/HLC)</td><td>Bình luận, chat, tài liệu cộng tác</td></tr>
-              <tr><td><strong>Read-your-writes</strong></td><td>User thấy ghi của chính mình</td><td>Thấp (sticky routing)</td><td>Profile, giỏ hàng</td></tr>
-              <tr><td><strong>Eventual</strong></td><td>Sẽ hội tụ nếu ngừng ghi</td><td>Thấp nhất</td><td>Like count, view count, recommendation</td></tr>
+              <tr><td><strong>Linearizable</strong></td><td>Như chỉ có một bản dữ liệu; ghi xong thì ai đọc sau đó cũng thấy</td><td>Cao nhất: cần consensus (bài 4.3) hoặc mọi thao tác đi qua một leader</td><td>Số dư, khoá phân tán, bầu leader</td></tr>
+              <tr><td><strong>Sequential</strong></td><td>Mọi client thấy các thao tác theo <em>cùng một</em> thứ tự, giữ đúng thứ tự của từng client, nhưng thứ tự đó có thể lệch so với giờ thật</td><td>Cao</td><td>Log hệ thống, sắp thứ tự sự kiện</td></tr>
+              <tr><td><strong>Causal</strong></td><td>Giữ thứ tự nhân quả: không ai thấy câu trả lời trước câu hỏi</td><td>Trung bình (vector clock, HLC — bài 0.8)</td><td>Bình luận, chat, tài liệu cộng tác</td></tr>
+              <tr><td><strong>Read-your-writes</strong></td><td>Người dùng luôn thấy những gì chính mình vừa ghi</td><td>Thấp: đọc từ leader một lúc sau khi ghi (bài 3.4)</td><td>Profile, giỏ hàng</td></tr>
+              <tr><td><strong>Monotonic reads</strong></td><td>Đã thấy dữ liệu mới thì lần đọc sau không bị "lùi" về dữ liệu cũ hơn</td><td>Thấp: một người dùng luôn đọc cùng một replica</td><td>Danh sách tin nhắn, lịch sử đơn hàng</td></tr>
+              <tr><td><strong>Eventual</strong></td><td>Nếu ngừng ghi, các bản sao cuối cùng sẽ giống nhau</td><td>Thấp nhất</td><td>Lượt like, lượt xem, gợi ý sản phẩm</td></tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-ico">i</div>
+          <div class="callout-body">
+            <div class="callout-title">Linearizable khác serializable</div>
+            <p>Hai từ nghe giống nhau nhưng nói về hai chuyện khác nhau. <strong>Linearizable</strong> nói về <em>một</em> giá trị có nhiều bản sao: đọc có luôn thấy bản mới nhất không. <strong>Serializable</strong> là mức isolation của transaction (bài 0.5): nhiều transaction chạy song song cho kết quả như thể chạy lần lượt từng cái một. Một database có thể có cái này mà không có cái kia; có cả hai thì gọi là <em>strict serializable</em>, như Spanner.</p>
+          </div>
+        </div>
+
+        <h3>Áp dụng khi thiết kế</h3>
+        <p>Đừng hỏi "hệ thống này chọn C hay A". Hãy hỏi cho <strong>từng loại dữ liệu</strong>: "nếu mất kết nối giữa hai data center, ta muốn từ chối ghi, hay chấp nhận hai bên tạm thời khác nhau rồi gộp lại sau?"</p>
+        <ul class="list-bullet">
+          <li><strong>Số dư tài khoản</strong>: từ chối. Nếu hai data center cùng cho rút tiền từ một số dư, tài khoản có thể bị âm.</li>
+          <li><strong>Lượt like</strong>: chấp nhận. Mỗi bên đếm riêng rồi cộng lại sau, sai lệch vài giây không ai để ý.</li>
+          <li>Hai loại dữ liệu trong cùng một hệ thống hoàn toàn có thể chọn khác nhau.</li>
+        </ul>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Câu trả lời ghi điểm trong phỏng vấn</div>
+            <p>"Với phần thanh toán, tôi chọn CP: khi mất đa số node, tôi từ chối ghi, thay vì để hai nơi cùng trừ một số dư. Với feed và lượt like, tôi chọn AP: dữ liệu trễ 2 giây không ảnh hưởng gì, nhưng không thể để người dùng không tải được feed. Như vậy tôi dùng hai kho dữ liệu khác nhau cho hai nhóm dữ liệu, và chấp nhận rằng <em>giữa hai kho không có nhất quán mạnh</em>. Để giữ chúng khớp nhau, tôi dùng outbox (bài 3.7) và Saga (bài 4.4)."</p>
+          </div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Câu trả lời ăn điểm</div>
-            <p>"Với phần thanh toán tôi chọn CP: khi mất quorum tôi từ chối ghi thay vì chấp nhận rủi ro trừ tiền hai lần. Với phần feed và like tôi chọn AP: dữ liệu trễ 2 giây không ảnh hưởng gì, nhưng không thể để user không load được feed. Nghĩa là tôi dùng hai store khác nhau cho hai nhóm entity, và chấp nhận rằng <em>không có nhất quán mạnh xuyên suốt hai store</em> — tôi dùng Saga/outbox để bù trừ." Đây là câu trả lời của người đã vận hành thật.</p>
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>C trong CAP là linearizability, khác C trong ACID. A trong CAP là mọi node còn sống đều trả lời được, khắt khe hơn "uptime cao".</li>
+              <li>Partition là bắt buộc phải chịu, nên lựa chọn thật là C hay A khi có partition.</li>
+              <li>PACELC thêm vế lúc bình thường: độ trễ thấp hay nhất quán. Đây là trade-off người dùng cảm nhận hằng ngày.</li>
+              <li>Chọn mức nhất quán cho từng loại dữ liệu, không phải cho cả hệ thống.</li>
+            </ul>
           </div>
         </div>
