@@ -1,20 +1,21 @@
 ---
 title: "Search — inverted index và tại sao LIKE \"%x%\" là sai"
-description: "Câu hỏi phỏng vấn kinh điển: \"thiết kế tính năng tìm kiếm cho 10 triệu sản phẩm\". Nếu bạn trả lời \"SELECT... WHERE name LIKE '%iphone%'\" thì đã sai ngay từ đầu, vì ba lý do."
+description: "Tìm kiếm trong 10 triệu sản phẩm bằng LIKE '%iphone%' vừa chậm, vừa không xếp hạng được, vừa không chịu được lỗi chính tả. Search engine giải quyết bằng inverted index, giống phần mục lục tra cứu ở cuối một cuốn sách."
 module: 2
 order: 7
 num: "2.7"
 sectionId: "search"
 ---
-<p>Câu hỏi phỏng vấn kinh điển: "thiết kế tính năng tìm kiếm cho 10 triệu sản phẩm". Nếu bạn trả lời "SELECT ... WHERE name LIKE '%iphone%'" thì đã sai ngay từ đầu, vì ba lý do.</p>
+<p>Câu hỏi phỏng vấn kinh điển: "thiết kế tính năng tìm kiếm cho 10 triệu sản phẩm". Câu trả lời đầu tiên nhiều người nghĩ tới là <code>SELECT * FROM products WHERE name LIKE '%iphone%'</code>. Cách này sai vì ba lý do:</p>
         <ul class="list-bullet">
-          <li>SQL <code>LIKE '%x%'</code> <strong>không dùng được index</strong> tiêu chuẩn (phải full scan), vì index sắp xếp theo prefix. 10 triệu dòng × 100.000 query/ngày = thảm hoạ.</li>
-          <li>Không có <strong>xếp hạng</strong> — mọi kết quả ngang nhau, user không tìm được kết quả tốt nhất.</li>
-          <li>Không có <strong>fuzzy</strong> — gõ "ipone" không ra gì. Không hỗ trợ stemming ("phones" không match "phone").</li>
+          <li><strong>Chậm</strong>: index B-tree thông thường (bài 0.5) sắp xếp theo phần đầu của chuỗi, nên giúp được <code>LIKE 'iphone%'</code> nhưng không giúp được <code>LIKE '%iphone%'</code>. Database phải quét toàn bộ 10 triệu dòng cho mỗi lần tìm.</li>
+          <li><strong>Không xếp hạng</strong>: mọi kết quả khớp đều ngang nhau. "iPhone 15" và "ốp lưng cho iPhone" đứng lẫn lộn, người dùng khó tìm thứ họ cần nhất.</li>
+          <li><strong>Không linh hoạt</strong>: gõ sai "ipone" thì không ra gì; "phones" không khớp "phone"; "điện thoại" không khớp "smartphone".</li>
         </ul>
 
-        <h3>Inverted index — cách search engine thật sự hoạt động</h3>
-        <p>Thay vì map <em>document → words</em>, ta map <em>word → documents</em>. Đây là <span class="kw">inverted index</span>.</p>
+        <h3>Inverted index: cách search engine hoạt động</h3>
+        <p>Hãy nghĩ tới phần <em>mục lục tra cứu</em> ở cuối một cuốn sách giáo khoa: mỗi từ khoá đi kèm danh sách số trang có từ đó. Bạn không cần đọc cả cuốn sách để tìm chữ "quang hợp", chỉ cần tra mục lục. Search engine làm đúng như vậy với dữ liệu.</p>
+        <p>Database bình thường lưu theo chiều <em>document → nội dung</em> (sản phẩm này có những từ gì). Search engine lưu thêm chiều ngược lại, <em>từ → các document chứa từ đó</em>, gọi là <span class="kw">inverted index</span> (chỉ mục đảo ngược). Tìm "iphone" chỉ cần tra một mục, không phải quét từng sản phẩm. Elasticsearch và OpenSearch là hai search engine phổ biến nhất, đều xây trên thư viện Lucene.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 720 330" role="img" aria-label="Cấu trúc inverted index từ tài liệu tới posting list">
@@ -24,8 +25,8 @@ sectionId: "search"
               </marker>
             </defs>
             <text x="120" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#151515">Documents</text>
-            <text x="370" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#151515">Index (inverted)</text>
-            <text x="620" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#151515">Posting list</text>
+            <text x="370" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#151515">Từ (term)</text>
+            <text x="620" y="22" text-anchor="middle" font-size="12" font-weight="800" fill="#151515">Danh sách document</text>
 
             <g font-size="10.5" font-weight="700" fill="#151515">
               <rect x="20" y="40" width="200" height="52" rx="7" fill="#ffffff" stroke="#151515" stroke-width="2"/>
@@ -66,44 +67,46 @@ sectionId: "search"
               <rect x="520" y="208" width="180" height="34" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
               <text x="610" y="229" text-anchor="middle" font-family="monospace">D4</text>
 
-              <line x1="480" y1="57" x2="518" y2="57" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
-              <line x1="480" y1="99" x2="518" y2="99" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
-              <line x1="480" y1="141" x2="518" y2="141" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
-              <line x1="480" y1="183" x2="518" y2="183" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
-              <line x1="480" y1="225" x2="518" y2="225" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
+              <line x1="454" y1="57" x2="518" y2="57" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
+              <line x1="454" y1="99" x2="518" y2="99" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
+              <line x1="454" y1="141" x2="518" y2="141" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
+              <line x1="454" y1="183" x2="518" y2="183" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
+              <line x1="454" y1="225" x2="518" y2="225" stroke="#505a68" stroke-width="2" marker-end="url(#m2s)"/>
             </g>
-            <text x="360" y="306" text-anchor="middle" font-size="10.5" fill="#505a68" font-weight="600">Query "iphone pro" → giao 2 posting list → D1 có cả hai → hạng 1</text>
+            <text x="360" y="306" text-anchor="middle" font-size="10.5" fill="#505a68" font-weight="600">Tìm "iphone pro": lấy giao của hai danh sách &#123;D1, D2, D4&#125; và &#123;D1&#125; → D1 chứa cả hai từ, xếp đầu</text>
           </svg>
-          <div class="diagram-cap">Hình 4 — Inverted index: mỗi term trỏ tới danh sách document chứa nó</div>
+          <div class="diagram-cap">Hình 2.4 — Inverted index: mỗi từ trỏ tới danh sách document chứa nó (hình chỉ vẽ một phần các từ)</div>
         </div>
 
-        <h3>Quá trình index một document</h3>
+        <h3>Biến văn bản thành các từ để đưa vào index</h3>
+        <p>Trước khi đưa vào inverted index, văn bản đi qua một chuỗi bước gọi là <em>analyzer</em>. Câu tìm kiếm của người dùng cũng phải đi qua đúng chuỗi bước đó thì mới khớp được:</p>
         <ol class="list-num">
-          <li><strong>Tokenize</strong> — tách văn bản thành token. Tiếng Việt cần word segmentation (khó hơn tiếng Anh vì có dấu cách giữa âm tiết: "học sinh" là 1 từ, 2 âm tiết).</li>
-          <li><strong>Normalize</strong> — lowercase, bỏ dấu (tuỳ chọn), chuẩn hoá unicode (NFC/NFD).</li>
-          <li><strong>Stop words</strong> — bỏ "và", "của", "the", "a". Nhưng với tìm kiếm sản phẩm, đừng bỏ hết — "The North Face" là tên thương hiệu.</li>
-          <li><strong>Stemming / Lemmatization</strong> — "phones" → "phone", "running" → "run".</li>
-          <li><strong>Synonym</strong> — "điện thoại" ≈ "phone" ≈ "mobile".</li>
+          <li><strong>Tách từ</strong> (tokenize): cắt văn bản thành các từ. Tiếng Việt khó hơn tiếng Anh, vì dấu cách nằm giữa các âm tiết chứ không giữa các từ: "học sinh" là một từ gồm hai âm tiết.</li>
+          <li><strong>Chuẩn hoá</strong> (normalize): đổi về chữ thường, chuẩn hoá cách mã hoá Unicode, có thể bỏ dấu để "dien thoai" vẫn tìm ra "điện thoại".</li>
+          <li><strong>Bỏ từ quá phổ biến</strong> (stop words): như "và", "của", "the", "a". Nhưng với tìm kiếm sản phẩm thì cẩn thận, "The North Face" là tên thương hiệu.</li>
+          <li><strong>Đưa về dạng gốc</strong> (stemming): "phones" thành "phone", "running" thành "run".</li>
+          <li><strong>Từ đồng nghĩa</strong> (synonym): "điện thoại" ≈ "phone" ≈ "smartphone".</li>
         </ol>
 
-        <h3>Xếp hạng — BM25 thay vì TF-IDF thuần</h3>
-        <p>Ba yếu tố quyết định điểm:</p>
+        <h3>Xếp hạng kết quả: BM25</h3>
+        <p>Khi nhiều document cùng khớp, cái nào xếp trên? Điểm của mỗi document dựa trên ba yếu tố:</p>
         <ul class="list-bullet">
-          <li><strong>TF</strong> (term frequency) — term xuất hiện nhiều trong document thì quan trọng hơn. Nhưng có <em>bão hoà</em>: xuất hiện 100 lần không quan trọng gấp 10 lần so với 10 lần.</li>
-          <li><strong>IDF</strong> (inverse document frequency) — term hiếm thì có trọng số cao. "iphone" xuất hiện trong 90% document nên gần như vô dụng để phân biệt; "ống kính" hiếm nên rất có giá trị.</li>
-          <li><strong>Field boost</strong> — term trong title quan trọng hơn trong description (thường ×3–5).</li>
+          <li><strong>TF</strong> (term frequency, tần suất từ): từ xuất hiện nhiều lần trong document thì document đó liên quan hơn. Nhưng có <em>bão hoà</em>: xuất hiện 100 lần không liên quan gấp 10 lần so với 10 lần.</li>
+          <li><strong>IDF</strong> (inverse document frequency, độ hiếm): từ càng hiếm càng có giá trị phân biệt. Trong một cửa hàng điện thoại, "iphone" có ở rất nhiều sản phẩm nên ít giá trị; "chống nước" hiếm hơn nên đáng tin hơn để chọn kết quả.</li>
+          <li><strong>Trọng số theo trường</strong> (field boost): khớp ở tên sản phẩm quan trọng hơn khớp ở phần mô tả, thường gấp 3–5 lần.</li>
         </ul>
-        <p><span class="kw">BM25</span> là công thức chuẩn hiện nay (mặc định của Elasticsearch/Lucene), cải tiến TF-IDF bằng cách thêm tham số <code>k1</code> (bão hoà TF) và <code>b</code> (chuẩn hoá theo độ dài document). Không cần nhớ công thức trong phỏng vấn, chỉ cần nêu được 3 yếu tố trên.</p>
+        <p><span class="kw">BM25</span> là công thức xếp hạng mặc định của Elasticsearch và Lucene, cải tiến từ công thức TF-IDF cũ bằng cách thêm độ bão hoà và điều chỉnh theo độ dài document. Khi phỏng vấn không cần nhớ công thức, chỉ cần nêu được ba yếu tố trên.</p>
 
-        <h3>Đồng bộ DB → search index</h3>
+        <h3>Đồng bộ dữ liệu từ database sang search index</h3>
+        <p>Dữ liệu gốc thường nằm trong database (bài 0.6), search index chỉ là một bản sao để tìm kiếm. Vậy làm sao giữ hai nơi khớp nhau?</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Cách</th><th>Độ trễ</th><th>Độ tin cậy</th><th>Nhận xét</th></tr></thead>
             <tbody>
-              <tr><td>Dual write (ghi cả 2)</td><td>Thấp</td><td>Kém — 1 cái fail là lệch</td><td>Không nên dùng, trừ khi có saga bù trừ</td></tr>
-              <tr><td>Batch job định kỳ</td><td>Cao (phút/giờ)</td><td>Trung bình</td><td>Đơn giản, chấp nhận được với catalogue ít đổi</td></tr>
-              <tr><td>CDC (Debezium)</td><td>Thấp (giây)</td><td>Cao — đọc binlog</td><td>Cách chuẩn cho production</td></tr>
-              <tr><td>Application event qua Kafka</td><td>Thấp</td><td>Cao nếu outbox pattern</td><td>Cần transactional outbox để không mất event</td></tr>
+              <tr><td>Ghi cả hai (dual write): code ghi database rồi ghi search index</td><td>Thấp</td><td>Kém: một bên lỗi là hai nơi lệch nhau</td><td>Không nên dùng</td></tr>
+              <tr><td>Job chạy định kỳ, quét các dòng đã đổi</td><td>Cao (phút đến giờ)</td><td>Trung bình</td><td>Đơn giản, chấp nhận được với danh mục ít thay đổi</td></tr>
+              <tr><td>CDC (bài 3.7), ví dụ Debezium đọc nhật ký thay đổi của database</td><td>Thấp (vài giây)</td><td>Cao: không bỏ sót thay đổi nào</td><td>Cách chuẩn trong thực tế</td></tr>
+              <tr><td>Ứng dụng phát sự kiện qua Kafka</td><td>Thấp</td><td>Cao nếu dùng transactional outbox (ghi sự kiện vào database cùng transaction rồi mới gửi đi)</td><td>Thiếu outbox thì có thể mất sự kiện</td></tr>
             </tbody>
           </table>
         </div>
@@ -111,30 +114,31 @@ sectionId: "search"
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Search là eventual consistency — hãy nói ra điều này</div>
-            <p>User vừa tạo sản phẩm có thể chưa tìm thấy ngay (index trễ 1–5 giây). Đây là trade-off được chấp nhận. Nhưng nếu user <em>vừa sửa</em> sản phẩm và tìm lại thấy bản cũ, đó là trải nghiệm tệ — cách xử lý: dùng <code>refresh=wait_for</code> cho write quan trọng, hoặc hiển thị kết quả từ DB cho chính owner trong vài giây đầu.</p>
+            <div class="callout-title">Search luôn trễ hơn dữ liệu gốc. Hãy nói ra điều này</div>
+            <p>Người dùng vừa tạo sản phẩm có thể chưa tìm thấy nó ngay, vì index trễ 1–5 giây. Thường chấp nhận được. Nhưng nếu người bán <em>vừa sửa</em> sản phẩm rồi tìm lại thấy bản cũ, trải nghiệm rất tệ. Cách xử lý: với các lần ghi quan trọng, dùng tham số <code>refresh=wait_for</code> để chờ tới khi index tìm được bản mới mới trả lời; hoặc trong vài giây đầu, hiển thị cho chính người bán dữ liệu đọc thẳng từ database.</p>
           </div>
         </div>
 
-        <h3>Bên trong Elasticsearch — segment, refresh, merge</h3>
-        <p>Elasticsearch không "cập nhật" một document trong inverted index. Nó <span class="kw">chỉ ghi thêm</span>, giống LSM tree. Hiểu cơ chế này giải thích được gần như mọi hành vi kỳ lạ của ES khi vận hành thật.</p>
+        <h3>Nâng cao: bên trong Elasticsearch</h3>
+        <p>Các phần còn lại của bài dành cho khi bạn vận hành Elasticsearch thật. Lần đầu đọc có thể lướt qua.</p>
+        <p>Elasticsearch không sửa document tại chỗ trong inverted index. Nó <span class="kw">chỉ ghi thêm</span>, giống LSM tree (bài 3.2). Hiểu cơ chế này giải thích được hầu hết những hành vi "kỳ lạ" của nó khi chạy thật.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Khái niệm</th><th>Là gì</th><th>Ảnh hưởng</th></tr></thead>
             <tbody>
-              <tr><td><strong>Segment</strong></td><td>Một file index bất biến (immutable). Mỗi lần refresh sinh một segment mới</td><td>Mỗi segment tốn 1 file handle + bộ nhớ cho term dictionary; quá nhiều segment làm chậm search</td></tr>
-              <tr><td><strong>Refresh</strong></td><td>Mở segment mới cho search thấy. Mặc định <strong>1 giây/lần</strong></td><td>Đây là lý do ES là "near real-time" chứ không real-time. Refresh không phải flush: dữ liệu đã search được nhưng chưa an toàn trên disk</td></tr>
-              <tr><td><strong>Flush</strong></td><td>fsync segment + ghi translog, đảm bảo không mất khi mất điện</td><td>Mặc định theo kích thước translog (512MB) hoặc 30 phút</td></tr>
-              <tr><td><strong>Merge</strong></td><td>Gộp nhiều segment nhỏ thành ít segment lớn, xoá document đã đánh dấu deleted</td><td>Tốn I/O và CPU. Merge lớn đúng lúc traffic cao là nguyên nhân latency tăng vọt rất hay gặp</td></tr>
-              <tr><td><strong>Translog</strong></td><td>Write-ahead log cho mỗi shard</td><td>Đặt <code>index.translog.durability: request</code> nếu cần bền vững tuyệt đối, đổi lại chậm hơn</td></tr>
+              <tr><td><strong>Segment</strong></td><td>Một phần index không bao giờ sửa (immutable). Mỗi lần refresh tạo ra một segment mới</td><td>Mỗi segment tốn file và bộ nhớ; càng nhiều segment, mỗi lần tìm càng phải tra nhiều nơi</td></tr>
+              <tr><td><strong>Refresh</strong></td><td>Biến dữ liệu mới trong bộ đệm thành segment để tìm kiếm thấy được. Mặc định <strong>mỗi giây một lần</strong></td><td>Vì vậy Elasticsearch là "gần thời gian thực" (near real-time): ghi xong khoảng 1 giây sau mới tìm thấy</td></tr>
+              <tr><td><strong>Translog</strong></td><td>Nhật ký ghi trước (giống WAL, bài 0.5) của mỗi shard</td><td>Mặc định (<code>index.translog.durability: request</code>) translog được ghi chắc xuống đĩa trước khi trả lời mỗi request ghi, nên mất điện không mất dữ liệu. Đổi sang <code>async</code> thì ghi nhanh hơn nhưng có thể mất vài giây dữ liệu</td></tr>
+              <tr><td><strong>Flush</strong></td><td>Ghi hẳn các segment xuống đĩa rồi dọn translog cũ</td><td>Elasticsearch tự làm khi translog đủ lớn; bạn hiếm khi phải gọi tay</td></tr>
+              <tr><td><strong>Merge</strong></td><td>Gộp nhiều segment nhỏ thành ít segment lớn, đồng thời loại bỏ hẳn các document đã bị đánh dấu xoá</td><td>Tốn I/O và CPU. Merge lớn trúng giờ cao điểm là nguyên nhân rất hay gặp khiến độ trễ tăng vọt</td></tr>
             </tbody>
           </table>
         </div>
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Ba cấu hình quyết định ES sống hay chết</div>
-            <p><strong>(1) <code>refresh_interval</code></strong>: bulk index lớn thì đặt <code>-1</code> trong lúc nạp rồi bật lại — nhanh hơn nhiều lần, vì mỗi giây một segment mới là hàng nghìn segment phải merge sau đó. <strong>(2) Heap ≤ 50% RAM và ≤ 31GB</strong>, phần còn lại cho page cache (Lucene đọc segment từ disk qua OS cache; heap lớn không giúp search nhanh hơn, chỉ giúp GC lâu hơn). <strong>(3) Shard size 10–50GB</strong>: quá nhỏ thì mỗi query fan-out hàng nghìn shard, quá lớn thì merge và recovery rất chậm.</p>
+            <div class="callout-title">Ba cấu hình quyết định Elasticsearch chạy ổn hay không</div>
+            <p><strong>(1) <code>refresh_interval</code></strong>: khi nạp một lượng lớn dữ liệu, đặt <code>-1</code> (tắt refresh) trong lúc nạp rồi bật lại. Nhanh hơn nhiều lần, vì không phải tạo ra hàng nghìn segment nhỏ rồi lại merge. <strong>(2) Bộ nhớ heap</strong> không quá 50% RAM và không quá khoảng 31 GB. Phần RAM còn lại để hệ điều hành cache file segment; heap lớn hơn không làm tìm kiếm nhanh hơn mà chỉ làm garbage collection lâu hơn. <strong>(3) Mỗi shard 10–50 GB</strong>: quá nhỏ thì mỗi lần tìm phải hỏi hàng nghìn shard, quá lớn thì merge và khôi phục rất chậm.</p>
           </div>
         </div>
 
@@ -167,7 +171,7 @@ sectionId: "search"
             <path d="M346,66 L374,66" stroke="#505a68" stroke-width="2" marker-end="url(#m2es)"/>
             <path d="M556,66 L584,66" stroke="#505a68" stroke-width="2" marker-end="url(#m2es)"/>
             <text x="470" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#ef4444">refresh — mặc định 1 giây</text>
-            <text x="665" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#10b981">flush — fsync, an toàn</text>
+            <text x="665" y="106" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#10b981">flush: ghi hẳn xuống đĩa</text>
 
             <text x="16" y="140" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Sau nhiều lần refresh, mỗi shard có nhiều segment</text>
 
@@ -189,44 +193,57 @@ sectionId: "search"
             <text x="404" y="243" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">1 lần quét, doc đã xoá bị bỏ</text>
 
             <rect x="16" y="276" width="728" height="40" rx="8" fill="#f8fafc" stroke="#8b95a3" stroke-width="1.5" stroke-dasharray="6 4"/>
-            <text x="32" y="301" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Hệ quả: update = xoá mềm + ghi mới · delete = đánh dấu, chỉ biến mất sau merge · refresh = 1s nên ES "near real-time" · merge tốn I/O nên nó là thủ phạm latency tăng vọt</text>
+            <text x="32" y="301" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Hệ quả: sửa = đánh dấu xoá bản cũ + ghi bản mới · xoá = đánh dấu, chỉ thật sự mất sau merge · merge tốn I/O nên hay làm độ trễ tăng vọt</text>
           </svg>
-          <div class="diagram-cap">Hình 5 — Vòng đời document trong Elasticsearch: translog → buffer → segment → merge</div>
+          <div class="diagram-cap">Hình 2.5 — Vòng đời một document trong Elasticsearch: ghi vào translog và bộ đệm, refresh thành segment tìm được, rồi các segment nhỏ được merge thành segment lớn.</div>
         </div>
 
-        <h3>Sharding và replica trong ES</h3>
+        <h3>Shard và replica trong Elasticsearch</h3>
         <ul class="list-bullet">
-          <li><strong>Primary shard</strong> quyết định dung lượng tối đa: số primary chỉ đặt được <em>lúc tạo index</em>, không đổi được sau đó (phải reindex). Đây là quyết định một chiều, phải tính trước.</li>
-          <li><strong>Replica shard</strong> tăng throughput đọc và chịu lỗi; số replica đổi được bất kỳ lúc nào. Nhưng replica cũng tốn disk và làm chậm index (mỗi write phải ghi qua replica).</li>
-          <li><strong>Query fan-out:</strong> một query chạm mọi shard (1 bản của mỗi shard), rồi coordinator gộp kết quả. 1.000 shard nghĩa là 1.000 lần thực thi cho một query — đây là lý do "đừng tạo index theo ngày" nếu số ngày lớn.</li>
-          <li><strong>Routing:</strong> document đi tới shard theo <code>hash(_routing)</code>, mặc định là <code>_id</code>. Muốn query theo <code>user_id</code> mà chỉ chạm 1 shard thì đặt <code>_routing: user_id</code> — đánh đổi là phải giữ routing khi query, nếu không sẽ phải quét mọi shard.</li>
+          <li><strong>Primary shard</strong>: dữ liệu của một index được chia thành nhiều primary shard, đặt trên nhiều máy. Số primary shard chọn lúc tạo index; muốn đổi phải tạo index mới và nạp lại (reindex), hoặc dùng API split/shrink với nhiều giới hạn. Vì vậy cần tính trước.</li>
+          <li><strong>Replica shard</strong>: bản sao của primary, giúp chịu lỗi và chia tải đọc. Số replica đổi được bất cứ lúc nào, nhưng mỗi replica tốn thêm ổ đĩa và mỗi lần ghi phải ghi cả vào replica.</li>
+          <li><strong>Hỏi tất cả shard</strong>: một lần tìm kiếm phải hỏi mọi shard của index (mỗi shard một bản), rồi một node điều phối gộp kết quả. 1.000 shard nghĩa là 1.000 lần tìm cho một câu hỏi. Đây là lý do không nên tạo mỗi ngày một index nhỏ rồi giữ hàng năm trời.</li>
+          <li><strong>Routing</strong>: document được đưa vào shard theo <code>hash(_routing)</code>, mặc định là <code>_id</code>. Nếu luôn tìm trong dữ liệu của một người dùng, đặt routing theo <code>user_id</code> để mỗi lần tìm chỉ chạm một shard. Đổi lại, lúc tìm phải luôn truyền routing, nếu không vẫn phải hỏi mọi shard.</li>
         </ul>
 
-        <h3>Tìm kiếm sâu và aggregate — hai cái bẫy hiệu năng</h3>
+        <h3>Hai cái bẫy hiệu năng: phân trang sâu và thống kê</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Vấn đề</th><th>Vì sao chậm</th><th>Cách đúng</th></tr></thead>
             <tbody>
-              <tr><td><strong><code>from</code> + <code>size</code> lớn</strong> (<code>from: 10000</code>)</td><td>Mỗi shard phải lấy <code>from + size</code> document rồi coordinator sắp xếp toàn bộ — <code>from + size</code> bị giới hạn 10.000 mặc định</td><td><code>search_after</code> với con số sắp xếp cuối cùng của trang trước; hoặc <code>scroll</code> cho export</td></tr>
-              <tr><td><strong>Aggregate trên field text</strong></td><td>Phải đọc giá trị từ <code>_source</code> hoặc dựng lại từ inverted index</td><td>Bật <code>doc_values</code> (mặc định bật cho <code>keyword</code>, tắt cho <code>text</code>); aggregate trên <code>keyword</code> chứ không trên <code>text</code></td></tr>
-              <tr><td><strong>Cardinality chính xác</strong> trên triệu bản ghi</td><td>Phải giữ toàn bộ tập giá trị phân biệt</td><td>Dùng <code>cardinality</code> với <code>precision_threshold</code> (HLL, sai số ~1–2%)</td></tr>
-              <tr><td><strong>Wildcard đầu chuỗi</strong> <code>*phone</code></td><td>Inverted index sắp theo token, không tìm được tiền tố ngược</td><td>Dùng <code>edge_ngram</code> lúc index, hoặc <code>match_phrase_prefix</code>, hoặc autocomplete riêng</td></tr>
+              <tr><td><strong>Phân trang sâu</strong> bằng <code>from</code> + <code>size</code> lớn (<code>from: 10000</code>)</td><td>Mỗi shard phải lấy <code>from + size</code> document rồi node điều phối sắp xếp tất cả. Mặc định <code>from + size</code> bị giới hạn ở 10.000</td><td>Dùng <code>search_after</code> với giá trị sắp xếp của kết quả cuối trang trước; dùng point-in-time hoặc <code>scroll</code> khi cần xuất toàn bộ</td></tr>
+              <tr><td><strong>Thống kê trên field <code>text</code></strong></td><td>Field <code>text</code> không có <code>doc_values</code> (dữ liệu sắp theo cột để thống kê); phải bật <code>fielddata</code> rất tốn bộ nhớ</td><td>Khai báo thêm sub-field kiểu <code>keyword</code> (có <code>doc_values</code> mặc định) và thống kê trên đó</td></tr>
+              <tr><td><strong>Đếm số giá trị khác nhau</strong> trên hàng triệu bản ghi</td><td>Đếm chính xác phải giữ toàn bộ tập giá trị</td><td>Dùng aggregation <code>cardinality</code>, ước lượng bằng HyperLogLog, sai số khoảng 1–2%</td></tr>
+              <tr><td><strong>Ký tự đại diện ở đầu</strong> <code>*phone</code></td><td>Từ trong index được sắp theo phần đầu, tìm theo phần đuôi phải duyệt mọi từ</td><td>Dùng kiểu field <code>wildcard</code>, hoặc <code>ngram</code> lúc index. (Tìm theo phần đầu như gợi ý khi gõ thì dùng <code>edge_ngram</code>)</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Tuning độ liên quan — phần bị bỏ quên nhiều nhất</h3>
+        <h3>Tinh chỉnh độ liên quan</h3>
         <ul class="list-bullet">
-          <li><strong>Analyzer phải khớp giữa index và query.</strong> Index bằng <code>standard</code> nhưng query bằng <code>keyword</code> thì không bao giờ khớp. Một field dùng cho cả hiển thị và tìm kiếm nên khai báo <code>text</code> với sub-field <code>keyword</code>.</li>
-          <li><strong>Tune bằng bộ query thật, không bằng cảm giác:</strong> lấy 50 query thật kèm document mong đợi, đo precision@10 trước và sau mỗi thay đổi. Không có bộ này thì mọi thay đổi relevance là đoán.</li>
-          <li><strong>Function score / rank_feature</strong> để đưa tín hiệu ngoài văn bản vào: độ mới, độ phổ biến, tỉ lệ click, tồn kho. Một sản phẩm hết hàng không nên đứng đầu dù khớp hoàn hảo.</li>
-          <li><strong>Hybrid search</strong> (BM25 + vector): BM25 giỏi khớp từ chính xác và từ hiếm; vector giỏi khớp ngữ nghĩa ("tai nghe chống ồn" ↔ "headphone ANC"). Kết hợp bằng RRF (Reciprocal Rank Fusion) thường tốt hơn cộng điểm thô.</li>
+          <li><strong>Analyzer lúc index và lúc tìm phải khớp nhau.</strong> Index bằng analyzer <code>standard</code> (tách từ, chữ thường) mà tìm bằng <code>keyword</code> (giữ nguyên cả chuỗi) thì không bao giờ khớp. Field vừa để tìm vừa để lọc nên khai báo <code>text</code> kèm sub-field <code>keyword</code>.</li>
+          <li><strong>Đo bằng bộ câu tìm kiếm thật, đừng dựa vào cảm giác:</strong> lấy khoảng 50 câu tìm thật kèm kết quả mong đợi, đo xem bao nhiêu kết quả đúng nằm trong top 10 (precision@10) trước và sau mỗi thay đổi.</li>
+          <li><strong>Đưa tín hiệu ngoài văn bản vào điểm</strong> (function score, rank_feature): độ mới, độ phổ biến, tỉ lệ click, còn hàng hay không. Sản phẩm hết hàng không nên đứng đầu dù khớp hoàn hảo.</li>
+          <li><strong>Hybrid search</strong> (kết hợp BM25 và vector): BM25 giỏi khớp đúng từ và từ hiếm; tìm kiếm bằng vector giỏi khớp theo nghĩa ("tai nghe chống ồn" với "headphone ANC"). Gộp hai danh sách bằng RRF (Reciprocal Rank Fusion) thường tốt hơn cộng điểm trực tiếp.</li>
         </ul>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Trả lời phỏng vấn: "vì sao chọn ES thay vì Postgres full-text?"</div>
-            <p>Postgres <code>tsvector</code> + GIN index đủ tốt tới khoảng vài triệu document, hỗ trợ stemming, và không phải vận hành thêm một cụm. Chọn ES khi cần: phân tán theo shard vượt một máy, aggregation facet phức tạp, highlight nâng cao, nhiều analyzer khác nhau theo ngôn ngữ, hoặc relevance tuning theo tín hiệu nghiệp vụ. Câu trả lời tốt nêu ngưỡng cụ thể và nói rõ cái giá: thêm một hệ phải đồng bộ, thêm một nguồn eventual consistency, thêm một thứ phải backup.</p>
+            <div class="callout-title">Trả lời phỏng vấn: "vì sao chọn Elasticsearch thay vì tìm kiếm của PostgreSQL?"</div>
+            <p>PostgreSQL có sẵn full-text search (<code>tsvector</code> với index GIN) và tìm gần đúng (extension <code>pg_trgm</code>), đủ tốt tới khoảng vài triệu document, lại không phải vận hành thêm một hệ thống. Chọn Elasticsearch khi cần: dữ liệu vượt quá một máy, lọc và thống kê theo nhiều tiêu chí (như bộ lọc bên trái trang tìm kiếm), nhiều analyzer cho nhiều ngôn ngữ, hoặc xếp hạng theo tín hiệu nghiệp vụ. Câu trả lời tốt nêu ngưỡng cụ thể và nói rõ cái giá: thêm một hệ thống phải đồng bộ, phải sao lưu, và kết quả tìm kiếm luôn trễ hơn dữ liệu gốc một chút.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li><code>LIKE '%x%'</code> quét toàn bảng, không xếp hạng, không chịu được lỗi chính tả.</li>
+              <li>Inverted index lưu mỗi từ kèm danh sách document chứa nó, như mục lục cuối sách.</li>
+              <li>BM25 xếp hạng theo tần suất từ (có bão hoà), độ hiếm của từ, và trường khớp.</li>
+              <li>Đồng bộ database sang search index bằng CDC hoặc outbox, và chấp nhận search trễ vài giây.</li>
+            </ul>
           </div>
         </div>

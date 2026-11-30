@@ -1,52 +1,62 @@
 ---
 title: "Caching — chiến lược, invalidation và ba cái bẫy chết người"
-description: "Cache là building block cho tỉ lệ lợi ích/chi phí cao nhất — thường giảm 80–95% tải DB chỉ với vài chục dòng code."
+description: "Cache giữ sẵn dữ liệu hay dùng ở nơi đọc nhanh, thường giảm 80–95% tải cho database chỉ với vài chục dòng code. Nhưng nó cũng là nguồn của những bug khó chịu nhất, vì dữ liệu chỉ sai thỉnh thoảng."
 module: 2
 order: 3
 num: "2.3"
 sectionId: "caching"
 ---
-<p>Cache là building block cho tỉ lệ lợi ích/chi phí cao nhất — thường giảm 80–95% tải DB chỉ với vài chục dòng code. Nhưng nó cũng là nguồn bug khó chịu nhất, vì dữ liệu sai <em>chỉ đôi khi</em>.</p>
+<p><span class="kw">Cache</span> (bộ nhớ đệm) là nơi giữ sẵn bản sao của dữ liệu hay dùng, ở chỗ đọc nhanh hơn nơi gốc. Giống như bạn để sẵn vài cuốn sách hay đọc trên bàn thay vì mỗi lần lại lên thư viện. Trong hệ thống web, cache thường là Redis hoặc Memcached: lưu dữ liệu trong RAM, trả lời trong khoảng 1&nbsp;ms, trong khi một truy vấn database có thể mất hàng chục ms.</p>
+        <p>Cache là building block có lợi ích lớn nhất so với công sức bỏ ra, thường giảm 80–95% tải đọc cho database. Nhưng nó cũng gây ra những bug khó chịu nhất, vì dữ liệu chỉ sai <em>thỉnh thoảng</em>.</p>
 
-        <h3>Bốn chiến lược ghi/đọc cache</h3>
+        <h3>Vài thuật ngữ</h3>
+        <ul class="list-bullet">
+          <li><span class="kw">Cache hit</span>: dữ liệu cần tìm đã có trong cache. <span class="kw">Cache miss</span>: chưa có, phải đọc từ database.</li>
+          <li><strong>Hit ratio</strong> (tỉ lệ hit): phần trăm số lần đọc tìm thấy trong cache. Hit ratio 95% nghĩa là chỉ 5% số lần đọc phải xuống database.</li>
+          <li><span class="kw">TTL</span> (Time To Live): thời gian một dữ liệu được sống trong cache, hết hạn thì tự bị xoá.</li>
+          <li><strong>Stale</strong> (cũ): dữ liệu trong cache không còn khớp với database vì database đã được cập nhật.</li>
+          <li><strong>Invalidation</strong>: xoá hoặc cập nhật cache khi dữ liệu gốc thay đổi.</li>
+        </ul>
+
+        <h3>Bốn chiến lược đọc và ghi cache</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Chiến lược</th><th>Cách hoạt động</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
             <tbody>
               <tr>
                 <td><strong>Cache-aside</strong><br /><span class="text-xs text-muted">lazy loading</span></td>
-                <td>App đọc cache → miss → đọc DB → ghi cache</td>
-                <td>Chỉ cache cái thực sự được dùng; cache chết không mất dữ liệu</td>
-                <td>3 round-trip khi miss; dữ liệu có thể stale; stampede</td>
+                <td>App hỏi cache trước. Miss thì app tự đọc database rồi ghi kết quả vào cache</td>
+                <td>Chỉ cache những gì thực sự được đọc; cache hỏng thì vẫn đọc được database</td>
+                <td>Lần đọc miss tốn 3 bước; dữ liệu có thể cũ</td>
                 <td>Mặc định cho hầu hết hệ thống</td>
               </tr>
               <tr>
                 <td><strong>Read-through</strong></td>
-                <td>App chỉ nói chuyện với cache, cache tự load từ DB</td>
-                <td>Code app gọn; logic load tập trung</td>
-                <td>Cần cache hỗ trợ loader; khó kiểm soát</td>
-                <td>Dùng thư viện/cache có sẵn loader</td>
+                <td>App chỉ hỏi cache. Cache tự đọc database khi miss</td>
+                <td>Code app gọn, logic đọc database nằm một chỗ</td>
+                <td>Cần thư viện hoặc sản phẩm cache hỗ trợ</td>
+                <td>Đã dùng thư viện cache có sẵn chức năng này</td>
               </tr>
               <tr>
                 <td><strong>Write-through</strong></td>
-                <td>Ghi cache + DB trong cùng một thao tác</td>
-                <td>Cache luôn nhất quán với DB</td>
-                <td>Ghi chậm (2 lần ghi); cache chứa cả dữ liệu không bao giờ đọc</td>
-                <td>Dữ liệu đọc ngay sau khi ghi (user vừa update profile)</td>
+                <td>Mỗi lần ghi, ghi vào cache và database cùng lúc, chờ cả hai xong mới trả lời</td>
+                <td>Cache gần như luôn khớp với database</td>
+                <td>Ghi chậm hơn vì phải chờ cả hai; cache chứa cả dữ liệu không ai đọc; một trong hai lần ghi lỗi thì vẫn lệch</td>
+                <td>Dữ liệu được đọc lại ngay sau khi ghi (người dùng vừa sửa hồ sơ)</td>
               </tr>
               <tr>
                 <td><strong>Write-behind</strong><br /><span class="text-xs text-muted">write-back</span></td>
-                <td>Ghi cache, trả về ngay; nền flush xuống DB</td>
-                <td>Ghi rất nhanh; gộp nhiều update</td>
-                <td><strong>Mất dữ liệu</strong> nếu cache chết trước khi flush</td>
-                <td>Counter, metric, dữ liệu chấp nhận mất</td>
+                <td>Chỉ ghi vào cache rồi trả lời ngay; một tiến trình nền ghi dần xuống database</td>
+                <td>Ghi rất nhanh; gộp được nhiều lần cập nhật thành một</td>
+                <td><strong>Mất dữ liệu</strong> nếu cache hỏng trước khi kịp ghi xuống</td>
+                <td>Bộ đếm lượt xem, số liệu thống kê, dữ liệu mất một ít cũng không sao</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div class="diagram">
-          <svg viewBox="0 0 720 340" role="img" aria-label="So sánh luồng cache-aside và write-through">
+          <svg viewBox="0 0 720 320" role="img" aria-label="So sánh luồng cache-aside khi đọc và write-through khi ghi">
             <defs>
               <marker id="m2c" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
                 <polygon points="0 0, 10 4, 0 8" fill="#505a68"/>
@@ -57,111 +67,122 @@ sectionId: "caching"
             </defs>
             <text x="180" y="24" text-anchor="middle" font-size="13" font-weight="800" fill="#151515">Cache-aside (đọc)</text>
             <text x="540" y="24" text-anchor="middle" font-size="13" font-weight="800" fill="#151515">Write-through (ghi)</text>
+            <line x1="360" y1="40" x2="360" y2="260" stroke="#d4d4d8" stroke-width="1.5"/>
 
-            <g font-size="11" font-weight="700" fill="#151515">
-              <rect x="40" y="46" width="90" height="40" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="85" y="71" text-anchor="middle">App</text>
+            <g font-size="11" font-weight="700" fill="#151515" text-anchor="middle">
+              <rect x="30" y="50" width="90" height="44" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+              <text x="75" y="77">App</text>
+              <rect x="230" y="50" width="96" height="44" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+              <text x="278" y="77">Redis</text>
+              <rect x="230" y="170" width="96" height="44" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+              <text x="278" y="197">Postgres</text>
 
-              <rect x="170" y="46" width="96" height="40" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-              <text x="218" y="71" text-anchor="middle">Redis</text>
-
-              <rect x="170" y="150" width="96" height="40" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-              <text x="218" y="175" text-anchor="middle">Postgres</text>
-
-              <line x1="130" y1="60" x2="168" y2="60" stroke="#505a68" stroke-width="2" marker-end="url(#m2c)"/>
-              <text x="149" y="52" text-anchor="middle" font-size="9.5" fill="#505a68">1 GET</text>
-
-              <path d="M218 86 L218 148" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#m2cr)"/>
-              <text x="248" y="120" font-size="9.5" fill="#ef4444" font-weight="700">2 MISS</text>
-
-              <path d="M266 170 L330 170 L330 66 L298 66" stroke="#505a68" stroke-width="2" fill="none" marker-end="url(#m2c)"/>
-              <text x="352" y="120" font-size="9.5" fill="#505a68">3 SET</text>
-
-              <text x="180" y="230" text-anchor="middle" font-size="10.5" fill="#505a68">miss: 3 round-trip · hit: 1 round-trip</text>
-              <text x="180" y="248" text-anchor="middle" font-size="10.5" fill="#ef4444" font-weight="700">cache chết → vẫn đọc được DB</text>
-
-              <rect x="420" y="46" width="90" height="40" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="465" y="71" text-anchor="middle">App</text>
-
-              <rect x="552" y="46" width="96" height="40" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-              <text x="600" y="71" text-anchor="middle">Redis</text>
-
-              <rect x="552" y="150" width="96" height="40" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-              <text x="600" y="175" text-anchor="middle">Postgres</text>
-
-              <line x1="510" y1="66" x2="550" y2="66" stroke="#505a68" stroke-width="2" marker-end="url(#m2c)"/>
-              <text x="530" y="58" text-anchor="middle" font-size="9.5" fill="#505a68">1 SET</text>
-              <line x1="600" y1="86" x2="600" y2="148" stroke="#505a68" stroke-width="2" marker-end="url(#m2c)"/>
-              <text x="632" y="120" font-size="9.5" fill="#505a68">2 SET</text>
-
-              <text x="540" y="230" text-anchor="middle" font-size="10.5" fill="#505a68">ghi 2 lần · luôn nhất quán</text>
-              <text x="540" y="248" text-anchor="middle" font-size="10.5" fill="#fb923c" font-weight="700">ghi chậm hơn 2×</text>
+              <rect x="400" y="50" width="90" height="44" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+              <text x="445" y="77">App</text>
+              <rect x="560" y="50" width="96" height="44" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+              <text x="608" y="77">Redis</text>
+              <rect x="560" y="170" width="96" height="44" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+              <text x="608" y="197">Postgres</text>
             </g>
-            <text x="360" y="300" text-anchor="middle" font-size="11" fill="#505a68" font-weight="600">Chọn cache-aside trừ khi dữ liệu phải đọc lại ngay sau khi ghi</text>
+
+            <line x1="122" y1="62" x2="226" y2="62" stroke="#ef4444" stroke-width="2" marker-end="url(#m2cr)"/>
+            <text x="174" y="55" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ef4444">① GET: miss</text>
+            <line x1="100" y1="96" x2="228" y2="186" stroke="#505a68" stroke-width="2" marker-end="url(#m2c)"/>
+            <text x="138" y="160" text-anchor="middle" font-size="9.5" font-weight="700" fill="#505a68">② SELECT</text>
+            <line x1="122" y1="82" x2="226" y2="82" stroke="#505a68" stroke-width="2" marker-end="url(#m2c)"/>
+            <text x="174" y="100" text-anchor="middle" font-size="9.5" font-weight="700" fill="#505a68">③ SET</text>
+
+            <line x1="492" y1="72" x2="556" y2="72" stroke="#505a68" stroke-width="2" marker-end="url(#m2c)"/>
+            <text x="524" y="64" text-anchor="middle" font-size="9.5" font-weight="700" fill="#505a68">① ghi</text>
+            <line x1="608" y1="96" x2="608" y2="166" stroke="#505a68" stroke-width="2" marker-end="url(#m2c)"/>
+            <text x="616" y="136" font-size="9.5" font-weight="700" fill="#505a68">② ghi tiếp xuống DB</text>
+
+            <g font-size="10.5" font-weight="600" text-anchor="middle">
+              <text x="180" y="238" fill="#505a68">miss: 3 bước · hit: chỉ bước ①</text>
+              <text x="180" y="256" fill="#ef4444" font-weight="700">cache hỏng → vẫn đọc được DB</text>
+              <text x="540" y="238" fill="#505a68">chờ cả hai lần ghi · cache gần như luôn khớp DB</text>
+              <text x="540" y="256" fill="#c2410c" font-weight="700">ghi chậm hơn</text>
+            </g>
+            <text x="360" y="300" text-anchor="middle" font-size="11" fill="#505a68" font-weight="600">Chọn cache-aside, trừ khi dữ liệu phải đọc lại ngay sau khi ghi</text>
           </svg>
-          <div class="diagram-cap">Hình 2 — Cache-aside tối ưu cho đọc, write-through tối ưu cho tính nhất quán</div>
+          <div class="diagram-cap">Hình 2.2 — Cache-aside: app tự đọc database khi cache không có rồi ghi lại vào cache. Write-through: mỗi lần ghi đi qua cả cache và database.</div>
         </div>
 
-        <h3>Invalidation — bài toán thực sự khó</h3>
-        <p>Có bốn cách vô hiệu hoá cache, xếp theo độ phức tạp:</p>
+        <h3>Invalidation: phần thực sự khó</h3>
+        <p>Có một câu đùa nổi tiếng: "Trong khoa học máy tính chỉ có hai việc khó: đặt tên và xoá cache." Khi database thay đổi, làm sao để cache không trả dữ liệu cũ? Bốn cách, từ đơn giản đến phức tạp:</p>
         <ol class="list-num">
-          <li><strong>TTL</strong> — đơn giản nhất: <code>SET key val EX 300</code>. Chấp nhận dữ liệu cũ tối đa 300s. Với dữ liệu ít đổi (profile, config) đây là lựa chọn đúng.</li>
-          <li><strong>Explicit delete</strong> — khi update DB thì <code>DEL key</code>. Nhưng thứ tự quan trọng: phải <em>delete cache trước hay sau</em> khi ghi DB? Ghi DB rồi delete cache là an toàn hơn; delete trước rồi ghi DB có thể khiến một reader chen vào, đọc DB cũ, và ghi lại giá trị cũ vào cache.</li>
-          <li><strong>Publish event</strong> — DB update phát event (Kafka/CDC), consumer xoá cache. Đúng trong hệ phân tán nhiều writer, nhưng có độ trễ.</li>
-          <li><strong>Version key</strong> — nhúng version vào key: <code>user:42:v7</code>. Khi update, tăng version. Không cần xoá, cache cũ tự hết hạn. Cực kỳ hiệu quả với dữ liệu tổng hợp (aggregate) vì tránh được race condition.</li>
+          <li><strong>Đặt TTL</strong>: <code>SET key val EX 300</code>, dữ liệu tự hết hạn sau 300 giây. Bạn chấp nhận dữ liệu cũ tối đa 5 phút. Với dữ liệu ít đổi như hồ sơ người dùng, cấu hình, đây thường là đủ.</li>
+          <li><strong>Xoá cache khi ghi</strong>: cập nhật database xong thì <code>DEL key</code>. Thứ tự rất quan trọng: <em>ghi database trước, xoá cache sau</em>. Nếu xoá cache trước, một request đọc có thể chen vào giữa, thấy cache trống, đọc giá trị cũ từ database và ghi nó trở lại cache. Kể cả làm đúng thứ tự vẫn có trường hợp hiếm bị lệch, nên vẫn nên đặt TTL làm lưới an toàn.</li>
+          <li><strong>Phát sự kiện</strong>: mỗi thay đổi trong database phát ra một sự kiện (qua Kafka hoặc CDC, bài 3.7), một consumer nhận sự kiện và xoá cache. Phù hợp khi nhiều service cùng ghi vào một dữ liệu, nhưng có độ trễ vài trăm ms.</li>
+          <li><strong>Gắn phiên bản vào key</strong>: lưu cache dưới key như <code>user:42:v7</code>. Khi dữ liệu đổi thì tăng phiên bản lên <code>v8</code>, các lần đọc sau tự tìm key mới, key cũ không ai đọc nữa và tự hết hạn. Không cần xoá gì, tránh được các tình huống chen ngang ở cách 2. Đổi lại phải lưu và đọc số phiên bản hiện tại ở đâu đó.</li>
         </ol>
 
         <div class="callout callout-danger">
           <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Bẫy 1 — Cache stampede (thundering herd)</div>
-            <p>Một key hot (ví dụ trang chủ) hết hạn đúng lúc 10.000 request/giây cùng miss. Tất cả đổ vào DB, DB sập, và vì không ai ghi được cache nên tất cả tiếp tục miss — hệ thống sập hoàn toàn.</p>
-            <p><strong>Cách chặn:</strong> (a) <em>single-flight</em>: chỉ 1 request được load, các request khác chờ hoặc trả bản cũ; (b) <em>probabilistic early expiration</em>: refresh sớm ngẫu nhiên trước khi hết hạn; (c) <em>never expire</em> + background refresh định kỳ — cache luôn có dữ liệu, chỉ lệch vài giây.</p>
+            <div class="callout-title">Bẫy 1: Cache stampede (đàn bò giẫm đạp)</div>
+            <p>Một key được đọc rất nhiều, ví dụ dữ liệu trang chủ, hết hạn đúng lúc có 10.000 request mỗi giây. Tất cả cùng miss và cùng đổ vào database. Database quá tải, trả lời chậm hoặc lỗi, nên không ai ghi lại được cache, và các request tiếp theo lại tiếp tục miss. Hệ thống có thể sập hẳn.</p>
+            <p><strong>Cách chặn:</strong> (a) <em>single-flight</em>: chỉ cho một request đọc database và ghi lại cache, các request khác chờ một chút hoặc dùng tạm bản cũ; (b) <em>làm mới sớm</em>: làm mới key ngẫu nhiên trước khi nó hết hạn; (c) không cho key hết hạn mà để một job nền làm mới định kỳ, cache luôn có dữ liệu, chỉ chậm vài giây.</p>
           </div>
         </div>
 
         <div class="callout callout-danger">
           <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Bẫy 2 — Cache penetration</div>
-            <p>Request cho key không tồn tại (<code>user:999999999</code>) sẽ <em>luôn</em> miss và luôn đánh vào DB — kẻ tấn công có thể dùng điều này để đánh sập DB mà không tốn gì.</p>
-            <p><strong>Cách chặn:</strong> cache cả giá trị rỗng (<code>NULL</code>) với TTL ngắn (30–60s), hoặc dùng Bloom filter để loại key chắc chắn không tồn tại trước khi query DB.</p>
+            <div class="callout-title">Bẫy 2: Cache penetration (xuyên thủng cache)</div>
+            <p>Request hỏi dữ liệu không tồn tại, như <code>user:999999999</code>, sẽ <em>luôn</em> miss, vì không có gì để cache, nên lần nào cũng đánh vào database. Kẻ xấu có thể lợi dụng điều này để làm quá tải database.</p>
+            <p><strong>Cách chặn:</strong> cache cả kết quả "không tồn tại" với TTL ngắn (30–60 giây), hoặc dùng <em>Bloom filter</em>, một cấu trúc dữ liệu nhỏ gọn trả lời được câu hỏi "key này chắc chắn không tồn tại", để loại các key đó trước khi chạm tới database.</p>
           </div>
         </div>
 
         <div class="callout callout-danger">
           <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Bẫy 3 — Cache avalanche</div>
-            <p>Nhiều key hết hạn <em>cùng một thời điểm</em> (ví dụ toàn bộ cache được warm lúc 2h sáng với TTL 1 giờ, nên 3h sáng tất cả cùng hết).</p>
-            <p><strong>Cách chặn:</strong> thêm jitter ngẫu nhiên vào TTL — <code>EX (3600 + random(0,600))</code>. Một dòng code, xoá bỏ hoàn toàn cả lớp sự cố này.</p>
+            <div class="callout-title">Bẫy 3: Cache avalanche (lở tuyết)</div>
+            <p>Rất nhiều key hết hạn <em>cùng một lúc</em>. Ví dụ toàn bộ cache được nạp lúc 2 giờ sáng với TTL 1 giờ, nên đúng 3 giờ sáng tất cả cùng hết hạn và database nhận một đợt tải khổng lồ.</p>
+            <p><strong>Cách chặn:</strong> cộng thêm một khoảng ngẫu nhiên (<em>jitter</em>) vào TTL: <code>EX (3600 + random(0, 600))</code>. Chỉ một dòng code mà loại bỏ gần hết loại sự cố này.</p>
           </div>
         </div>
 
-        <h3>Tính toán cache có đáng không</h3>
-        <p>Ví dụ: 50.000 QPS đọc, DB chịu được 5.000 QPS, cache hit 95%.</p>
+        <h3>Tính xem cache có đáng không</h3>
+        <p>Ví dụ: hệ thống nhận 50.000 QPS đọc, database chịu được 5.000 QPS, hit ratio 95%.</p>
         <ul class="list-bullet">
-          <li>Load DB sau cache = 50.000 × 5% = <strong>2.500 QPS</strong> — nằm dưới ngưỡng 5.000. OK.</li>
-          <li>Load cache = 50.000 QPS. Redis 1 node chịu được ~100.000 op/s đơn giản ⇒ 1 node đủ, nhưng nên 2 node + replica để HA.</li>
-          <li>Memory: nếu key 1KB, cache 10 triệu key = 10GB. Redis cần RAM đủ chứa working set + overhead ~30%.</li>
+          <li>Tải còn lại xuống database = 50.000 × 5% = <strong>2.500 QPS</strong>, dưới ngưỡng 5.000. Ổn.</li>
+          <li>Tải lên cache = 50.000 QPS. Một máy Redis chịu được khoảng 100.000 thao tác đơn giản mỗi giây, nên một máy là đủ, cộng thêm một bản sao (replica) để dự phòng khi máy chính hỏng.</li>
+          <li>Bộ nhớ: 10 triệu key, mỗi key khoảng 1 KB, là 10 GB. Cần thêm khoảng 30% cho phần quản lý của Redis.</li>
         </ul>
+        <p>Lưu ý: nếu cache hỏng, toàn bộ 50.000 QPS dồn thẳng vào database chỉ chịu được 5.000. Hệ thống phụ thuộc vào cache nhiều như vậy thì cache cũng phải được dự phòng cẩn thận như database.</p>
 
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">Python — cache-aside có single-flight</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-key">import</span> json, random&#10;&#10;<span class="c-key">def</span> <span class="c-fn">get_user</span>(uid):&#10;    key = <span class="c-str">f"user:&#123;uid&#125;:v&#123;CURRENT_VERSION&#125;"</span>&#10;    raw = redis.get(key)&#10;    <span class="c-key">if</span> raw <span class="c-key">is not None</span>:&#10;        <span class="c-key">return</span> json.loads(raw)          <span class="c-com"># hit</span>&#10;&#10;    <span class="c-com"># single-flight: chỉ 1 request được load, các request khác chờ</span>&#10;    lock = redis.set(<span class="c-str">f"lock:&#123;key&#125;"</span>, <span class="c-str">"1"</span>, nx=<span class="c-key">True</span>, ex=<span class="c-num">5</span>)&#10;    <span class="c-key">if not</span> lock:&#10;        <span class="c-key">return</span> _wait_and_retry(uid)      <span class="c-com"># tránh stampede</span>&#10;&#10;    <span class="c-key">try</span>:&#10;        row = db.query(<span class="c-str">"SELECT * FROM users WHERE id=%s"</span>, uid)&#10;        val = row <span class="c-key">or</span> &#123;&#125;                  <span class="c-com"># cache cả NULL để chặn penetration</span>&#10;        ttl = <span class="c-num">300</span> + random.randint(<span class="c-num">0</span>, <span class="c-num">60</span>)  <span class="c-com"># jitter chống avalanche</span>&#10;        redis.set(key, json.dumps(val), ex=ttl)&#10;        <span class="c-key">return</span> val&#10;    <span class="c-key">finally</span>:&#10;        redis.delete(<span class="c-str">f"lock:&#123;key&#125;"</span>)</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Python — cache-aside có chống stampede, penetration và avalanche</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-key">import</span> json, random, time&#10;&#10;EMPTY = <span class="c-str">"__none__"</span>   <span class="c-com"># giá trị đánh dấu "không tồn tại"</span>&#10;&#10;<span class="c-key">def</span> <span class="c-fn">get_user</span>(uid, attempts=<span class="c-num">3</span>):&#10;    key = <span class="c-str">f"user:&#123;uid&#125;"</span>&#10;    raw = redis.get(key)&#10;    <span class="c-key">if</span> raw <span class="c-key">is not None</span>:                       <span class="c-com"># hit</span>&#10;        <span class="c-key">return None if</span> raw == EMPTY <span class="c-key">else</span> json.loads(raw)&#10;&#10;    <span class="c-com"># Chống stampede: chỉ request lấy được khoá mới đọc database</span>&#10;    got_lock = redis.set(<span class="c-str">f"lock:&#123;key&#125;"</span>, <span class="c-str">"1"</span>, nx=<span class="c-key">True</span>, ex=<span class="c-num">5</span>)&#10;    <span class="c-key">if not</span> got_lock <span class="c-key">and</span> attempts &gt; <span class="c-num">0</span>:&#10;        time.sleep(<span class="c-num">0.05</span>)                         <span class="c-com"># chờ request kia nạp cache</span>&#10;        <span class="c-key">return</span> get_user(uid, attempts - <span class="c-num">1</span>)&#10;&#10;    <span class="c-key">try</span>:&#10;        row = db.query_one(<span class="c-str">"SELECT * FROM users WHERE id = %s"</span>, uid)&#10;        <span class="c-key">if</span> row <span class="c-key">is None</span>:&#10;            <span class="c-com"># Chống penetration: nhớ cả kết quả "không có", TTL ngắn</span>&#10;            redis.set(key, EMPTY, ex=<span class="c-num">60</span>)&#10;            <span class="c-key">return None</span>&#10;        <span class="c-com"># Chống avalanche: TTL 300 giây cộng thêm 0–60 giây ngẫu nhiên</span>&#10;        redis.set(key, json.dumps(row), ex=<span class="c-num">300</span> + random.randint(<span class="c-num">0</span>, <span class="c-num">60</span>))&#10;        <span class="c-key">return</span> row&#10;    <span class="c-key">finally</span>:&#10;        <span class="c-key">if</span> got_lock:&#10;            redis.delete(<span class="c-str">f"lock:&#123;key&#125;"</span>)</code></pre>
         </div>
 
-        <h3>Cache ở đâu trong hệ thống?</h3>
+        <h3>Cache nằm ở đâu trong hệ thống?</h3>
+        <p>Cache không chỉ có Redis. Một request có thể đi qua nhiều tầng cache, tầng càng gần người dùng càng nhanh:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Tầng</th><th>Công cụ</th><th>Latency</th><th>Dùng cho</th></tr></thead>
+            <thead><tr><th>Tầng</th><th>Công cụ</th><th>Độ trễ</th><th>Dùng cho</th></tr></thead>
             <tbody>
-              <tr><td>Browser</td><td>Cache-Control, ETag</td><td>~0ms</td><td>Ảnh, JS, CSS, HTML ít đổi</td></tr>
-              <tr><td>CDN edge</td><td>Cloudflare, CloudFront</td><td>5–30ms</td><td>Nội dung tĩnh, API cache được</td></tr>
-              <tr><td>Application (in-process)</td><td>Guava, Caffeine, lru-cache</td><td>~0,1ms</td><td>Config, dữ liệu siêu hot, không đổi</td></tr>
-              <tr><td>Distributed</td><td>Redis, Memcached</td><td>0,5–2ms</td><td>Session, object, kết quả query</td></tr>
-              <tr><td>Database buffer pool</td><td>InnoDB, shared_buffers</td><td>~0,05ms</td><td>Tự động, không cần code</td></tr>
+              <tr><td>Trình duyệt</td><td>Header <code>Cache-Control</code>, <code>ETag</code></td><td>Gần như 0</td><td>Ảnh, JS, CSS, trang ít thay đổi</td></tr>
+              <tr><td>CDN (bài 2.6)</td><td>Cloudflare, CloudFront</td><td>5–30&nbsp;ms</td><td>File tĩnh, response API giống nhau cho mọi người</td></tr>
+              <tr><td>Trong tiến trình ứng dụng</td><td>Caffeine (Java), lru-cache (Node.js)</td><td>Dưới 1 µs</td><td>Cấu hình, dữ liệu rất hay đọc và gần như không đổi</td></tr>
+              <tr><td>Cache dùng chung</td><td>Redis, Memcached</td><td>0,5–2&nbsp;ms (một vòng mạng)</td><td>Session, đối tượng, kết quả truy vấn</td></tr>
+              <tr><td>Bên trong database</td><td>Buffer pool của InnoDB, shared_buffers của PostgreSQL</td><td>Tránh được việc đọc đĩa</td><td>Database tự làm, không cần viết code</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Điểm quan trọng: <span class="kw">in-process cache</span> nhanh hơn Redis 10–20× nhưng <em>không chia sẻ</em> giữa các instance và <em>không invalidate được</em> từ ngoài. Chỉ dùng cho dữ liệu gần như bất biến. Nếu dùng, phải có cơ chế broadcast invalidation (Redis pub/sub, hoặc TTL rất ngắn 5–10s).</p>
+        <p>Cache <span class="kw">trong tiến trình</span> (in-process) nhanh hơn Redis rất nhiều vì không phải đi qua mạng, nhưng mỗi server giữ một bản riêng, và khi dữ liệu đổi thì khó báo cho mọi server cùng xoá. Chỉ nên dùng cho dữ liệu gần như không đổi. Nếu dùng cho dữ liệu có thay đổi, hãy đặt TTL rất ngắn (5–10 giây) hoặc dùng Redis pub/sub để báo cho mọi server cùng xoá.</p>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Cache-aside là mặc định: hỏi cache, miss thì đọc database rồi ghi lại vào cache.</li>
+              <li>Khi cập nhật: ghi database trước, xoá cache sau, và luôn có TTL làm lưới an toàn.</li>
+              <li>Ba bẫy: stampede (single-flight), penetration (cache cả kết quả rỗng), avalanche (thêm jitter vào TTL).</li>
+              <li>Tính hit ratio để biết tải còn lại xuống database, và chuẩn bị cho trường hợp cache hỏng.</li>
+            </ul>
+          </div>
+        </div>

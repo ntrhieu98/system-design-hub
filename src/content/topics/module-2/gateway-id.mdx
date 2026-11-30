@@ -1,82 +1,101 @@
 ---
 title: "API Gateway, Service Discovery và ID Generator"
-description: "Ba building block cuối thường xuất hiện cùng nhau trong kiến trúc microservices. Chúng không hào nhoáng như Kafka hay Redis nhưng thiếu chúng thì hệ thống không vận hành được."
+description: "Ba building block cuối thường đi cùng nhau khi hệ thống được chia thành nhiều service nhỏ. Chúng không nổi bật như Kafka hay Redis, nhưng thiếu chúng thì các service không tìm thấy nhau, mỗi nơi tự làm xác thực một kiểu, và ID dữ liệu có thể bị trùng."
 module: 2
 order: 8
 num: "2.8"
 sectionId: "gateway-id"
 ---
-<p>Ba building block cuối thường xuất hiện cùng nhau trong kiến trúc microservices. Chúng không hào nhoáng như Kafka hay Redis nhưng thiếu chúng thì hệ thống không vận hành được.</p>
+<p>Khi hệ thống lớn lên, người ta thường chia nó thành nhiều service nhỏ, mỗi service lo một phần: service người dùng, service đơn hàng, service thanh toán... Kiểu kiến trúc này gọi là <span class="kw">microservices</span> (bài 6.1). Chia nhỏ thì phát sinh ba câu hỏi: client gọi vào service nào, các service tìm thấy nhau bằng cách nào, và làm sao tạo ID không trùng khi dữ liệu nằm ở nhiều nơi. Bài này trả lời lần lượt từng câu.</p>
 
-        <h3>API Gateway — cửa ngõ duy nhất</h3>
-        <p>Không có gateway, mỗi service phải tự làm auth, rate limit, logging, CORS, versioning. Kết quả: 12 service × 12 cách làm khác nhau, và một lỗ hổng auth ở service nào đó là đủ để mất toàn bộ hệ thống.</p>
-        <p>Gateway tập trung những việc <span class="kw">cross-cutting</span>:</p>
+        <h3>API Gateway: cửa vào duy nhất</h3>
+        <p>Nếu không có gateway, mỗi service phải tự làm những việc chung như xác thực người dùng, giới hạn tốc độ, ghi log. 12 service thì có 12 cách làm hơi khác nhau, và chỉ cần một service làm xác thực sai là đủ để lộ dữ liệu.</p>
+        <p><span class="kw">API gateway</span> là một lớp đứng trước mọi service, giống quầy lễ tân của một toà nhà văn phòng: kiểm tra giấy tờ một lần ở cửa, rồi chỉ khách tới đúng phòng. Nó gom những việc <span class="kw">cross-cutting</span> (việc chung mà service nào cũng cần) về một chỗ:</p>
         <ul class="list-bullet">
-          <li>Xác thực (verify JWT, introspect token) và phân quyền thô.</li>
-          <li>Rate limiting, quota theo API key (như mục 2.4).</li>
-          <li>Routing: <code>/api/users/*</code> → user-service, <code>/api/orders/*</code> → order-service.</li>
-          <li>Request/response transformation: gộp N service thành 1 response (BFF pattern).</li>
-          <li>Observability: gắn trace ID, đo latency per route.</li>
-          <li>Circuit breaking, retry, timeout — chặn lỗi lan rộng.</li>
+          <li><strong>Xác thực</strong>: kiểm tra token đăng nhập (ví dụ JWT) và phân quyền ở mức thô, như "người chưa đăng nhập không được gọi <code>/api/orders</code>".</li>
+          <li><strong>Giới hạn tốc độ</strong> và hạn mức theo API key (bài 2.4).</li>
+          <li><strong>Định tuyến</strong>: <code>/api/users/*</code> chuyển tới service người dùng, <code>/api/orders/*</code> chuyển tới service đơn hàng.</li>
+          <li><strong>Gộp kết quả</strong>: gọi vài service rồi ghép thành một response để app di động chỉ cần gọi một lần. Nhiều đội làm hẳn một gateway riêng cho từng loại client (web, mobile), gọi là mẫu BFF (Backend For Frontend).</li>
+          <li><strong>Theo dõi</strong>: gắn mã theo dõi (trace ID) cho mỗi request, đo độ trễ theo từng đường dẫn (bài 4.8).</li>
+          <li><strong>Chặn lỗi lan rộng</strong>: timeout, thử lại, circuit breaker (bài 4.5).</li>
         </ul>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Gateway có thể trở thành monolith mới</div>
-            <p>Nếu bạn bắt đầu nhét business logic vào gateway ("nếu user là VIP thì tính giá khác"), nó sẽ phình thành nơi không ai dám sửa và trở thành single point of failure về cả hiệu năng lẫn tổ chức. Nguyên tắc: gateway chỉ làm việc <em>cross-cutting</em>, không làm nghiệp vụ. Và luôn chạy ≥2 instance sau load balancer.</p>
+            <div class="callout-title">Gateway có thể thành một khối khổng lồ mới</div>
+            <p>Nếu bắt đầu nhét logic nghiệp vụ vào gateway, như "người dùng VIP thì tính giá khác", nó sẽ phình ra thành nơi ai cũng phải sửa mà không ai dám sửa, và mọi đội đều phụ thuộc vào nó. Nguyên tắc: gateway chỉ làm việc chung, không làm nghiệp vụ. Và vì mọi request đều đi qua nó, luôn chạy ít nhất 2 bản sau load balancer.</p>
           </div>
         </div>
 
-        <h3>Service Discovery — khi IP không còn cố định</h3>
-        <p>Trong Kubernetes hay autoscaling, instance sinh ra và chết liên tục với IP mới. Hard-code IP là tự sát. Có hai mô hình:</p>
+        <h3>Service discovery: khi địa chỉ IP không còn cố định</h3>
+        <p>Trên Kubernetes hoặc khi tự động thêm bớt server, các bản của một service liên tục được tạo mới và xoá đi, mỗi lần với một địa chỉ IP khác. Ghi cứng địa chỉ IP vào cấu hình thì deploy xong là gọi nhầm chỗ. <span class="kw">Service discovery</span> giải quyết bằng một "danh bạ" (<em>registry</em>): mỗi bản service khi khởi động tự đăng ký địa chỉ của mình, khi tắt thì tự xoá, và bên gọi tra danh bạ để biết nên gọi tới đâu. Có ba cách tổ chức:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Mô hình</th><th>Cách hoạt động</th><th>Ví dụ</th><th>Nhận xét</th></tr></thead>
+            <thead><tr><th>Cách</th><th>Hoạt động</th><th>Ví dụ</th><th>Nhận xét</th></tr></thead>
             <tbody>
-              <tr><td>Client-side discovery</td><td>Client query registry, tự chọn instance, tự LB</td><td>Eureka + Ribbon, Consul + client LB</td><td>Ít hop, nhanh; client phức tạp</td></tr>
-              <tr><td>Server-side discovery</td><td>Client gọi DNS/LB, LB tìm instance</td><td>K8s Service, AWS ALB</td><td>Client đơn giản; thêm 1 hop</td></tr>
-              <tr><td>Service mesh</td><td>Sidecar proxy lo toàn bộ (mTLS, retry, LB)</td><td>Istio, Linkerd, Envoy</td><td>Mạnh nhất, nhưng vận hành nặng</td></tr>
+              <tr><td>Phía client tự tìm (client-side discovery)</td><td>Bên gọi tự hỏi registry, tự chọn một bản để gọi</td><td>Consul, Eureka kèm thư viện cân bằng tải phía client</td><td>Ít chặng mạng, nhanh; nhưng mỗi ngôn ngữ lập trình cần thư viện riêng</td></tr>
+              <tr><td>Phía server tìm hộ (server-side discovery)</td><td>Bên gọi chỉ gọi một tên hoặc một load balancer, phía đó tự tìm bản phù hợp</td><td>Kubernetes Service, AWS ALB</td><td>Bên gọi rất đơn giản; thêm một chặng mạng</td></tr>
+              <tr><td>Service mesh</td><td>Mỗi service có một proxy nhỏ chạy kèm (<em>sidecar</em>) lo tìm địa chỉ, mã hoá, thử lại, cân bằng tải</td><td>Istio, Linkerd (dùng proxy Envoy hoặc proxy riêng)</td><td>Mạnh nhất, nhưng vận hành nặng (bài 6.3)</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Với Kubernetes, bạn gần như không cần nghĩ về service discovery: gọi <code>http://user-service:8080</code> và DNS nội bộ + kube-proxy lo phần còn lại. Đây là lý do K8s phổ biến đến vậy.</p>
+        <p>Trên Kubernetes, bạn gần như không phải tự lo phần này: chỉ cần gọi <code>http://user-service:8080</code>, DNS nội bộ của cluster và kube-proxy sẽ đưa request tới một bản đang chạy của service đó.</p>
 
-        <h3>ID Generator — bài toán nhỏ nhưng hay bị hỏi</h3>
-        <p>Tại sao không dùng auto-increment? Vì (1) một DB không scale ghi, (2) ID lộ thông tin kinh doanh (đơn hàng #1000 nghĩa là mới có 1000 đơn — đối thủ đọc được), (3) không merge được dữ liệu từ nhiều shard.</p>
+        <h3>ID generator: bài toán nhỏ nhưng hay bị hỏi</h3>
+        <p>Mỗi bản ghi cần một ID duy nhất. Cách quen thuộc nhất là cột tự tăng (<code>AUTO_INCREMENT</code>, <code>SERIAL</code>): 1, 2, 3... Vì sao hệ thống lớn thường không dùng nó?</p>
+        <ul class="list-bullet">
+          <li>Chỉ một database cấp số, nên khi dữ liệu chia ra nhiều database (sharding, bài 3.5), mỗi nơi tự đếm từ 1 sẽ trùng nhau.</li>
+          <li>Phải hỏi database mới biết ID, không tạo trước được ở phía ứng dụng.</li>
+          <li>ID lộ thông tin kinh doanh: đơn hàng số 1000 cho đối thủ biết bạn mới có khoảng 1000 đơn, và hai đơn cách nhau một tuần cho biết mỗi tuần bạn bán được bao nhiêu.</li>
+        </ul>
 
         <h4>Các lựa chọn</h4>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Cách</th><th>Ví dụ</th><th>Ưu</th><th>Nhược</th></tr></thead>
+            <thead><tr><th>Cách</th><th>Cấu tạo</th><th>Ưu</th><th>Nhược</th></tr></thead>
             <tbody>
-              <tr><td>UUID v4</td><td><code>550e8400-e29b-41d4-a716-446655440000</code></td><td>Không cần phối hợp, 128-bit</td><td>Random hoàn toàn → phá locality của B+ tree, index phình to</td></tr>
-              <tr><td>UUID v7</td><td>Timestamp ở đầu + random</td><td>Sortable theo thời gian, vẫn phân tán</td><td>Mới, chưa phổ biến ở mọi thư viện</td></tr>
-              <tr><td>Snowflake</td><td>41 bit timestamp + 10 bit machine + 12 bit sequence</td><td>64-bit, sortable, 4096 ID/ms/máy</td><td>Cần đồng bộ clock; hết chỗ nếu >1024 máy</td></tr>
-              <tr><td>Segment/range allocator</td><td>Mỗi service xin một dải 10.000 ID</td><td>Ít round-trip, đơn giản</td><td>ID lộ thứ tự; restart làm mất dải</td></tr>
-              <tr><td>ULID</td><td>48-bit timestamp + 80-bit random, base32</td><td>Sortable, không cần coordination, 26 ký tự</td><td>Hơi dài hơn Snowflake</td></tr>
+              <tr><td>UUID v4</td><td>128 bit gần như hoàn toàn ngẫu nhiên, ví dụ <code>550e8400-e29b-41d4-a716-446655440000</code></td><td>Tạo ở đâu cũng được, không cần phối hợp</td><td>Ngẫu nhiên nên mỗi lần chèn rơi vào một chỗ bất kỳ trong index B+ tree, làm index ghi chậm và phình to; không sắp xếp được theo thời gian</td></tr>
+              <tr><td>UUID v7</td><td>128 bit: thời gian (ms) ở đầu, phần còn lại ngẫu nhiên</td><td>Sắp theo thời gian, không cần phối hợp, vẫn đúng định dạng UUID</td><td>Dài 128 bit. Đã chuẩn hoá năm 2024 (RFC 9562); PostgreSQL 18 có sẵn hàm <code>uuidv7()</code>, ngôn ngữ khác có thể cần thư viện</td></tr>
+              <tr><td>ULID</td><td>48 bit thời gian + 80 bit ngẫu nhiên, viết bằng 26 ký tự</td><td>Sắp theo thời gian, không cần phối hợp, dễ đọc hơn UUID</td><td>Không phải chuẩn chính thức; ý tưởng giống UUID v7</td></tr>
+              <tr><td>Snowflake</td><td>64 bit: 41 bit thời gian + 10 bit mã máy + 12 bit số thứ tự</td><td>Gọn (vừa kiểu <code>BIGINT</code>), sắp theo thời gian, mỗi máy tạo 4.096 ID mỗi ms</td><td>Phải cấp mã máy không trùng; phụ thuộc đồng hồ máy; tối đa 1.024 máy</td></tr>
+              <tr><td>Cấp theo dải số</td><td>Mỗi server xin một dải, ví dụ 10.000 số, từ một dịch vụ trung tâm rồi dùng dần</td><td>Đơn giản, ID nhỏ và liên tục</td><td>Lộ thứ tự như tự tăng; server khởi động lại thì phần còn lại của dải bị bỏ phí</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Nếu chưa có lý do đặc biệt: cần ID gọn 64 bit thì dùng kiểu Snowflake, còn lại UUID v7 là lựa chọn mặc định tốt.</p>
 
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">Snowflake — bố cục 64 bit</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">┌─ 1 bit ─┬──── 41 bit ────┬── 10 bit ──┬── 12 bit ──┐</span>&#10;<span class="c-com">│  dấu 0  │  timestamp ms  │ machine id │  sequence  │</span>&#10;<span class="c-com">└─────────┴────────────────┴────────────┴────────────┘</span>&#10;&#10;<span class="c-com">// 41 bit ms = 2^41 / 1000 / 86400 / 365 ≈ 69 năm kể từ epoch tuỳ chọn</span>&#10;<span class="c-com">// 10 bit machine = 1024 node</span>&#10;<span class="c-com">// 12 bit sequence = 4096 ID mỗi ms mỗi node = 4.096 triệu ID/s/node</span>&#10;&#10;<span class="c-key">def</span> <span class="c-fn">next_id</span>(machine_id):&#10;    now = time_ms()&#10;    <span class="c-key">if</span> now == last_ts:&#10;        seq = (seq + <span class="c-num">1</span>) &amp; <span class="c-num">0xFFF</span>&#10;        <span class="c-key">if</span> seq == <span class="c-num">0</span>:                    <span class="c-com"># hết 4096 trong cùng 1ms</span>&#10;            now = wait_next_ms()          <span class="c-com"># busy-wait tới ms kế tiếp</span>&#10;    <span class="c-key">else</span>:&#10;        seq = <span class="c-num">0</span>&#10;    last_ts = now&#10;    <span class="c-key">return</span> ((now - EPOCH) &lt;&lt; <span class="c-num">22</span>) | (machine_id &lt;&lt; <span class="c-num">12</span>) | seq</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">Snowflake — bố cục 64 bit và cách tạo</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">┌─ 1 bit ─┬──── 41 bit ────┬── 10 bit ──┬── 12 bit ──┐</span>&#10;<span class="c-com">│  luôn 0 │  thời gian ms  │   mã máy   │  số thứ tự │</span>&#10;<span class="c-com">└─────────┴────────────────┴────────────┴────────────┘</span>&#10;&#10;<span class="c-com"># 41 bit ms = 2^41 / 1000 / 86400 / 365 ≈ 69 năm, tính từ một mốc (EPOCH) tự chọn</span>&#10;<span class="c-com"># 10 bit mã máy = tối đa 1.024 máy</span>&#10;<span class="c-com"># 12 bit số thứ tự = 4.096 ID mỗi ms mỗi máy, tức khoảng 4 triệu ID/giây/máy</span>&#10;&#10;<span class="c-key">import</span> time&#10;&#10;EPOCH = <span class="c-num">1704067200000</span>   <span class="c-com"># 2024-01-01 tính bằng ms</span>&#10;&#10;<span class="c-key">class</span> <span class="c-fn">Snowflake</span>:&#10;    <span class="c-key">def</span> <span class="c-fn">__init__</span>(self, machine_id):&#10;        self.machine_id = machine_id &amp; <span class="c-num">0x3FF</span>   <span class="c-com"># giữ 10 bit</span>&#10;        self.last_ts = -<span class="c-num">1</span>&#10;        self.seq = <span class="c-num">0</span>&#10;&#10;    <span class="c-key">def</span> <span class="c-fn">next_id</span>(self):&#10;        now = int(time.time() * <span class="c-num">1000</span>)&#10;        <span class="c-key">if</span> now &lt; self.last_ts:&#10;            <span class="c-com"># Đồng hồ bị chỉnh lùi: tạo ID lúc này có thể trùng ID cũ</span>&#10;            <span class="c-key">raise</span> RuntimeError(<span class="c-str">"Đồng hồ chạy lùi, tạm dừng tạo ID"</span>)&#10;        <span class="c-key">if</span> now == self.last_ts:&#10;            self.seq = (self.seq + <span class="c-num">1</span>) &amp; <span class="c-num">0xFFF</span>&#10;            <span class="c-key">if</span> self.seq == <span class="c-num">0</span>:                      <span class="c-com"># đã dùng hết 4.096 số trong ms này</span>&#10;                <span class="c-key">while</span> now &lt;= self.last_ts:         <span class="c-com"># chờ sang ms tiếp theo</span>&#10;                    now = int(time.time() * <span class="c-num">1000</span>)&#10;        <span class="c-key">else</span>:&#10;            self.seq = <span class="c-num">0</span>&#10;        self.last_ts = now&#10;        <span class="c-key">return</span> ((now - EPOCH) &lt;&lt; <span class="c-num">22</span>) | (self.machine_id &lt;&lt; <span class="c-num">12</span>) | self.seq</code></pre>
         </div>
 
         <div class="callout callout-danger">
           <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Snowflake và clock skew</div>
-            <p>Nếu đồng hồ máy bị lùi (NTP điều chỉnh), ID sinh ra có thể <em>trùng</em> hoặc <em>nhỏ hơn</em> ID trước đó. Cách xử lý: (1) phát hiện <code>now &lt; last_ts</code> và từ chối sinh ID trong lúc chờ đồng hồ đuổi kịp; (2) hoặc dùng hybrid logical clock. Đây là chi tiết nhỏ nhưng người phỏng vấn senior rất thích hỏi.</p>
+            <div class="callout-title">Snowflake và đồng hồ chạy lùi</div>
+            <p>Nếu đồng hồ máy bị chỉnh lùi (ví dụ khi NTP đồng bộ giờ, bài 0.8), ID tạo ra có thể <em>trùng</em> hoặc <em>nhỏ hơn</em> ID trước đó. Cách xử lý: (1) phát hiện <code>now &lt; last_ts</code> và ngừng tạo ID cho tới khi đồng hồ vượt qua mốc cũ, như đoạn code trên; nếu lùi nhiều thì báo lỗi và loại máy đó ra; (2) cấu hình đồng bộ giờ theo kiểu chỉnh chậm dần (<em>slew</em>) thay vì nhảy giờ đột ngột. Đây là chi tiết nhỏ nhưng người phỏng vấn rất hay hỏi.</p>
           </div>
         </div>
 
-        <h3>Bảng chọn nhanh</h3>
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>API gateway gom việc chung (xác thực, giới hạn tốc độ, định tuyến) về một chỗ, nhưng không được chứa logic nghiệp vụ.</li>
+              <li>Service discovery là danh bạ địa chỉ của các service. Trên Kubernetes, chỉ cần gọi theo tên service.</li>
+              <li>Tự tăng không hợp với nhiều database. UUID v7 hoặc Snowflake cho ID không trùng và sắp xếp được theo thời gian.</li>
+              <li>ID dựa trên thời gian phải xử lý trường hợp đồng hồ chạy lùi.</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>Tóm tắt Module 2</h3>
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Nếu chỉ nhớ 5 dòng</div>
-            <p><strong>LB</strong> L7 cho web, L4 cho TCP thuần, luôn ≥2 instance + health check thật. <strong>Cache</strong> cache-aside mặc định, TTL có jitter, chống stampede bằng single-flight. <strong>Rate limit</strong> token bucket hoặc sliding window counter, đặt ở gateway. <strong>Queue</strong> at-least-once + consumer idempotent, luôn có DLQ. <strong>CDN</strong> chỉ cache nội dung giống nhau cho mọi người, versioned URL thay vì purge.</p>
+            <p><strong>Load balancer</strong>: L7 cho web, L4 cho giao thức khác; luôn ít nhất 2 bản và health check thật. <strong>Cache</strong>: cache-aside là mặc định, TTL có jitter, chống stampede bằng single-flight. <strong>Rate limit</strong>: token bucket hoặc sliding window counter, đặt ở gateway, bộ đếm dùng chung trong Redis. <strong>Queue</strong>: at-least-once nên consumer phải idempotent, luôn có dead-letter queue. <strong>CDN</strong>: chỉ cache nội dung giống nhau cho mọi người, đổi tên file thay vì purge.</p>
           </div>
         </div>

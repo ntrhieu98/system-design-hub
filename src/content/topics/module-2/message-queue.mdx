@@ -1,123 +1,156 @@
 ---
 title: "Message Queue & Event Log — tách rời producer và consumer"
-description: "Message queue xuất hiện khi có công việc không cần hoàn thành ngay trong request. Gửi email, tạo thumbnail, đồng bộ search index, charge thẻ — tất cả đều nên bất đồng bộ."
+description: "Có những việc không cần làm xong ngay trong lúc người dùng chờ: gửi email, tạo ảnh thu nhỏ, cập nhật chỉ mục tìm kiếm. Message queue cho phép bỏ việc vào hàng đợi, trả lời người dùng ngay, rồi xử lý dần ở phía sau."
 module: 2
 order: 5
 num: "2.5"
 sectionId: "message-queue"
 ---
-<p>Message queue xuất hiện khi có công việc <span class="kw">không cần hoàn thành ngay</span> trong request. Gửi email, tạo thumbnail, đồng bộ search index, charge thẻ — tất cả đều nên bất đồng bộ.</p>
+<p>Khi người dùng đăng ký tài khoản, hệ thống cần lưu tài khoản, gửi email chào mừng, và có thể thêm vài việc khác. Lưu tài khoản phải xong ngay. Nhưng gửi email mất vài giây và đôi khi lỗi, người dùng không cần chờ việc đó. <span class="kw">Message queue</span> (hàng đợi tin nhắn) giải quyết đúng chuyện này: server bỏ một "tờ phiếu việc" vào hàng đợi rồi trả lời người dùng ngay, còn một tiến trình khác lấy phiếu ra làm sau.</p>
+        <p>Giống quán cà phê: thu ngân nhận order, ghi phiếu dán lên quầy rồi phục vụ khách tiếp theo, còn pha chế lấy phiếu ra làm lần lượt. Thu ngân không phải đứng chờ từng ly cà phê pha xong.</p>
 
-        <h3>Queue vs Log — hai mô hình khác nhau về bản chất</h3>
+        <h3>Vài thuật ngữ</h3>
+        <ul class="list-bullet">
+          <li><span class="kw">Producer</span>: bên tạo và gửi message vào hàng đợi (thu ngân).</li>
+          <li><span class="kw">Consumer</span>: bên lấy message ra xử lý, thường gọi là <em>worker</em> (người pha chế).</li>
+          <li><span class="kw">Ack</span> (acknowledge, xác nhận): consumer báo "tôi đã xử lý xong message này". Chưa ack mà consumer chết thì message sẽ được giao lại cho consumer khác.</li>
+          <li><strong>Bất đồng bộ</strong> (asynchronous): bên gửi không chờ kết quả mà làm việc khác luôn.</li>
+        </ul>
+        <p>Lợi ích của việc tách producer và consumer: người dùng không phải chờ việc chậm; khi lượng việc tăng đột biến, hàng đợi giữ tạm thay vì làm sập hệ thống; consumer lỗi thì message vẫn nằm trong hàng đợi để thử lại; và hai bên có thể scale, deploy độc lập với nhau.</p>
+
+        <h3>Queue và log: hai mô hình khác nhau về bản chất</h3>
+        <p>Có hai họ hệ thống hay bị gọi chung là "message queue", nhưng cách hoạt động khác hẳn nhau:</p>
+        <ul class="list-bullet">
+          <li><strong>Queue</strong> (hàng đợi) như hộp phiếu việc: mỗi phiếu chỉ một người lấy làm, làm xong thì phiếu bị huỷ.</li>
+          <li><strong>Event log</strong> (nhật ký sự kiện) như cuốn sổ ghi chép: mỗi sự kiện được ghi nối vào cuối sổ và giữ lại một thời gian. Nhiều bộ phận khác nhau cùng đọc cuốn sổ đó, mỗi bộ phận tự nhớ mình đã đọc tới dòng nào (gọi là <span class="kw">offset</span>), và có thể lật lại đọc từ đầu.</li>
+        </ul>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Tiêu chí</th><th>Message Queue</th><th>Event Log</th></tr></thead>
+            <thead><tr><th>Tiêu chí</th><th>Message queue</th><th>Event log</th></tr></thead>
             <tbody>
-              <tr><td>Đại diện</td><td>SQS, RabbitMQ, Redis Streams</td><td>Kafka, Kinesis, Pulsar, Redpanda</td></tr>
-              <tr><td>Sau khi consume</td><td>Message bị xoá khỏi queue</td><td>Vẫn nằm trong log, giữ theo retention</td></tr>
-              <tr><td>Nhiều consumer</td><td>Mỗi message chỉ 1 consumer (competing consumers)</td><td>Nhiều consumer group đọc độc lập cùng một dòng</td></tr>
-              <tr><td>Replay</td><td>Không (đã xoá)</td><td>Có — tua lại offset, xử lý lại lịch sử</td></tr>
-              <tr><td>Thứ tự</td><td>Không đảm bảo (trừ FIFO queue)</td><td>Đảm bảo trong một partition</td></tr>
-              <tr><td>Throughput</td><td>Cao, nhưng thấp hơn Kafka nhiều</td><td>Rất cao (hàng triệu msg/s mỗi cluster)</td></tr>
-              <tr><td>Dùng khi</td><td>Task queue, job nền, background work</td><td>Event sourcing, CDC, analytics, fan-out nhiều hệ thống</td></tr>
+              <tr><td>Ví dụ</td><td>Amazon SQS, RabbitMQ</td><td>Kafka, Amazon Kinesis, Pulsar, Redpanda, Redis Streams</td></tr>
+              <tr><td>Sau khi xử lý xong</td><td>Message bị xoá khỏi hàng đợi</td><td>Message vẫn ở lại, được giữ theo thời hạn cấu hình (ví dụ 7 ngày)</td></tr>
+              <tr><td>Nhiều bên cùng đọc</td><td>Mỗi message chỉ giao cho một consumer; nhiều consumer chia nhau làm</td><td>Nhiều nhóm consumer (<em>consumer group</em>) cùng đọc toàn bộ, độc lập với nhau</td></tr>
+              <tr><td>Đọc lại lịch sử</td><td>Không, message đã bị xoá</td><td>Có, chỉ cần lùi offset về chỗ cũ</td></tr>
+              <tr><td>Thứ tự</td><td>Thường không đảm bảo khi có nhiều consumer (trừ loại FIFO queue)</td><td>Đảm bảo trong từng partition</td></tr>
+              <tr><td>Thông lượng</td><td>Cao</td><td>Rất cao, một cluster Kafka xử lý được hàng triệu message mỗi giây</td></tr>
+              <tr><td>Dùng khi</td><td>Hàng đợi công việc nền: gửi email, xử lý ảnh</td><td>Một sự kiện cần nhiều hệ thống cùng biết (thanh toán, tìm kiếm, thống kê); đồng bộ dữ liệu (CDC, bài 3.7)</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Để tăng thông lượng, Kafka chia mỗi <em>topic</em> (một dòng sự kiện, ví dụ "orders") thành nhiều <span class="kw">partition</span>, mỗi partition là một cuốn sổ riêng nằm trên một máy. Thứ tự chỉ được đảm bảo bên trong một partition.</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 740 380" role="img" aria-label="So sánh mô hình message queue và event log với partition">
+          <svg viewBox="0 0 740 330" role="img" aria-label="So sánh message queue, nơi message bị xoá sau khi xử lý, và event log, nơi message được giữ lại cho nhiều consumer group cùng đọc">
             <defs>
               <marker id="m2q" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
                 <polygon points="0 0, 10 4, 0 8" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="170" y="24" text-anchor="middle" font-size="13" font-weight="800" fill="#151515">Queue — message biến mất</text>
-            <text x="560" y="24" text-anchor="middle" font-size="13" font-weight="800" fill="#151515">Log — message ở lại</text>
+            <text x="186" y="24" text-anchor="middle" font-size="13" font-weight="800" fill="#151515">Queue: message bị xoá</text>
+            <text x="560" y="24" text-anchor="middle" font-size="13" font-weight="800" fill="#151515">Log: message ở lại</text>
+            <line x1="380" y1="40" x2="380" y2="290" stroke="#d4d4d8" stroke-width="1.5"/>
 
-            <g font-size="11" font-weight="700" fill="#151515">
+            <g font-size="11" font-weight="700" fill="#151515" text-anchor="middle">
               <rect x="20" y="60" width="76" height="40" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="58" y="85" text-anchor="middle">Producer</text>
+              <text x="58" y="85">Producer</text>
 
               <rect x="126" y="50" width="120" height="60" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-              <text x="186" y="72" text-anchor="middle">Queue</text>
-              <text x="186" y="88" text-anchor="middle" font-size="9.5" fill="#505a68">m1 m2 m3</text>
-              <text x="186" y="102" text-anchor="middle" font-size="9.5" fill="#ef4444">xoá sau ack</text>
+              <text x="186" y="72">Queue</text>
+              <text x="186" y="88" font-size="9.5" fill="#505a68">m1 m2 m3</text>
+              <text x="186" y="102" font-size="9.5" fill="#ef4444">ack xong là xoá</text>
 
               <rect x="276" y="36" width="80" height="36" rx="8" fill="#ffffff" stroke="#151515" stroke-width="2"/>
-              <text x="316" y="59" text-anchor="middle" font-size="10">Worker 1</text>
+              <text x="316" y="59" font-size="10">Worker 1</text>
               <rect x="276" y="82" width="80" height="36" rx="8" fill="#ffffff" stroke="#151515" stroke-width="2"/>
-              <text x="316" y="105" text-anchor="middle" font-size="10">Worker 2</text>
+              <text x="316" y="105" font-size="10">Worker 2</text>
 
-              <line x1="96" y1="80" x2="124" y2="80" stroke="#505a68" stroke-width="2" marker-end="url(#m2q)"/>
-              <line x1="246" y1="68" x2="274" y2="56" stroke="#505a68" stroke-width="2" marker-end="url(#m2q)"/>
-              <line x1="246" y1="92" x2="274" y2="100" stroke="#505a68" stroke-width="2" marker-end="url(#m2q)"/>
-
-              <text x="186" y="150" text-anchor="middle" font-size="10" fill="#ef4444" font-weight="700">✗ Không replay được</text>
-              <text x="186" y="168" text-anchor="middle" font-size="10" fill="#505a68">✗ 1 message = 1 consumer</text>
-              <text x="186" y="186" text-anchor="middle" font-size="10" fill="#10b981">✓ Đơn giản, task queue tốt</text>
+              <text x="186" y="160" font-size="10" fill="#505a68">Mỗi message chỉ một worker nhận</text>
+              <text x="186" y="180" font-size="10" fill="#ef4444">✗ Không đọc lại được</text>
+              <text x="186" y="200" font-size="10" fill="#10b981">✓ Đơn giản, hợp làm hàng đợi công việc</text>
 
               <rect x="400" y="60" width="76" height="40" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="438" y="85" text-anchor="middle">Producer</text>
+              <text x="438" y="85">Producer</text>
 
               <rect x="506" y="44" width="210" height="72" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-              <text x="611" y="62" text-anchor="middle">Topic: orders (3 partitions)</text>
+              <text x="611" y="62">Topic: orders (3 partition)</text>
               <rect x="514" y="70" width="62" height="36" rx="5" fill="#ffffff" stroke="#151515" stroke-width="1.5"/>
-              <text x="545" y="92" text-anchor="middle" font-size="9">P0: 0 1 2 3</text>
+              <text x="545" y="92" font-size="9">P0: 0 1 2 3</text>
               <rect x="580" y="70" width="62" height="36" rx="5" fill="#ffffff" stroke="#151515" stroke-width="1.5"/>
-              <text x="611" y="92" text-anchor="middle" font-size="9">P1: 0 1 2</text>
+              <text x="611" y="92" font-size="9">P1: 0 1 2</text>
               <rect x="646" y="70" width="62" height="36" rx="5" fill="#ffffff" stroke="#151515" stroke-width="1.5"/>
-              <text x="677" y="92" text-anchor="middle" font-size="9">P2: 0 1</text>
+              <text x="677" y="92" font-size="9">P2: 0 1</text>
 
-              <line x1="476" y1="80" x2="504" y2="80" stroke="#505a68" stroke-width="2" marker-end="url(#m2q)"/>
+              <rect x="500" y="170" width="70" height="42" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="535" y="188" font-size="9.5">Nhóm A</text>
+              <text x="535" y="203" font-size="9" fill="#505a68">thanh toán</text>
+              <rect x="576" y="170" width="70" height="42" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="611" y="188" font-size="9.5">Nhóm B</text>
+              <text x="611" y="203" font-size="9" fill="#505a68">tìm kiếm</text>
+              <rect x="652" y="170" width="70" height="42" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="687" y="188" font-size="9.5">Nhóm C</text>
+              <text x="687" y="203" font-size="9" fill="#505a68">thống kê</text>
 
-              <rect x="470" y="150" width="86" height="34" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="513" y="171" text-anchor="middle" font-size="9.5">Group A: billing</text>
-              <rect x="470" y="192" width="86" height="34" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="513" y="213" text-anchor="middle" font-size="9.5">Group B: search</text>
-              <rect x="470" y="234" width="86" height="34" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="513" y="255" text-anchor="middle" font-size="9.5">Group C: analytics</text>
-
-              <path d="M611 116 L611 140 L558 140 L558 168" stroke="#505a68" stroke-width="2" fill="none" marker-end="url(#m2q)"/>
-              <path d="M611 116 L611 140 L558 140 L558 210" stroke="#505a68" stroke-width="2" fill="none" marker-end="url(#m2q)"/>
-              <path d="M611 116 L611 140 L558 140 L558 252" stroke="#505a68" stroke-width="2" fill="none" marker-end="url(#m2q)"/>
-
-              <text x="600" y="296" text-anchor="middle" font-size="10" fill="#10b981" font-weight="700">✓ Replay bằng cách reset offset</text>
-              <text x="600" y="314" text-anchor="middle" font-size="10" fill="#10b981" font-weight="700">✓ N consumer group độc lập</text>
-              <text x="600" y="332" text-anchor="middle" font-size="10" fill="#505a68">✓ Thứ tự trong 1 partition</text>
+              <text x="611" y="240" font-size="10" fill="#10b981">✓ Đọc lại được bằng cách lùi offset</text>
+              <text x="611" y="258" font-size="10" fill="#10b981">✓ Mỗi nhóm đọc đủ mọi message, độc lập</text>
+              <text x="611" y="276" font-size="10" fill="#505a68">Thứ tự đúng trong từng partition</text>
             </g>
-            <text x="370" y="366" text-anchor="middle" font-size="11" fill="#505a68" font-weight="600">Queue cho công việc; Log cho sự kiện cần nhiều bên cùng đọc</text>
+            <g stroke="#505a68" stroke-width="2" marker-end="url(#m2q)">
+              <line x1="96" y1="80" x2="124" y2="80"/>
+              <line x1="246" y1="68" x2="274" y2="56"/>
+              <line x1="246" y1="92" x2="274" y2="100"/>
+              <line x1="476" y1="80" x2="504" y2="80"/>
+              <line x1="600" y1="118" x2="540" y2="166"/>
+              <line x1="611" y1="118" x2="611" y2="166"/>
+              <line x1="622" y1="118" x2="682" y2="166"/>
+            </g>
+            <text x="370" y="318" text-anchor="middle" font-size="11" fill="#505a68" font-weight="600">Queue cho công việc cần làm; log cho sự kiện mà nhiều bên cùng cần biết</text>
           </svg>
-          <div class="diagram-cap">Hình 3 — Queue xoá message sau khi xử lý; Log giữ lại và cho phép nhiều consumer group</div>
+          <div class="diagram-cap">Hình 2.3 — Queue xoá message sau khi xử lý xong. Log giữ message lại; mỗi consumer group tự nhớ vị trí đã đọc (offset, các số 0 1 2 3 trong từng partition).</div>
         </div>
 
-        <h3>Ba đảm bảo giao nhận và cái giá phải trả</h3>
+        <h3>Ba mức đảm bảo giao nhận</h3>
+        <p>Mạng có thể lỗi, consumer có thể chết giữa chừng. Vậy một message được xử lý bao nhiêu lần?</p>
         <ul class="list-bullet">
-          <li><span class="kw">At-most-once</span> — gửi 1 lần, có thể mất. Nhanh, dùng cho metric, log không quan trọng.</li>
-          <li><span class="kw">At-least-once</span> — gửi tới khi được ack, có thể <em>trùng</em>. Mặc định của gần như mọi queue. Bắt buộc consumer phải <span class="kw-g">idempotent</span>.</li>
-          <li><span class="kw">Exactly-once</span> — chỉ có thể đạt được trong phạm vi hẹp (Kafka transactional producer + consumer, hoặc transaction trong DB). Trong hệ phân tán thực sự, "exactly-once delivery" là <em>bất khả thi</em> — chỉ có "exactly-once <strong>processing</strong>" đạt được bằng idempotency + dedupe.</li>
+          <li><span class="kw">At-most-once</span> (nhiều nhất một lần): gửi một lần, lỗi thì thôi, có thể mất. Nhanh, dùng cho số liệu không quan trọng như log, metric.</li>
+          <li><span class="kw">At-least-once</span> (ít nhất một lần): chưa nhận được ack thì gửi lại, nên không mất nhưng có thể <em>trùng</em>. Ví dụ consumer xử lý xong nhưng chết ngay trước khi kịp ack, message sẽ được giao lại. Đây là mặc định của gần như mọi hệ thống, nên consumer bắt buộc phải <span class="kw-g">idempotent</span>: xử lý một message hai lần cũng cho kết quả như một lần.</li>
+          <li><span class="kw">Exactly-once</span> (đúng một lần): chỉ đạt được trong phạm vi hẹp, ví dụ khi cả đọc lẫn ghi đều nằm trong Kafka và dùng transaction của Kafka. Khi có hệ thống bên ngoài như gửi email hay gọi API thanh toán, không thể đảm bảo việc <em>giao</em> đúng một lần. Thứ đạt được là <em>xử lý</em> đúng một lần, bằng cách giao ít nhất một lần và loại bỏ bản trùng ở phía consumer (bài 4.6).</li>
         </ul>
 
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
             <div class="callout-title">Cách làm consumer idempotent</div>
-            <p>Một trong ba cách: (1) <strong>Idempotency key</strong> — producer sinh UUID cho mỗi message, consumer ghi vào bảng <code>processed_keys</code> với unique constraint, insert fail nghĩa là đã xử lý; (2) <strong>Upsert thay vì insert</strong> — <code>INSERT ... ON CONFLICT DO NOTHING</code> biến retry thành no-op; (3) <strong>State machine có điều kiện</strong> — <code>UPDATE orders SET status='paid' WHERE status='pending'</code>, nếu update 0 row thì đã xử lý rồi.</p>
+            <p>Ba cách hay dùng: (1) <strong>Idempotency key</strong>: producer gắn một mã duy nhất (UUID) cho mỗi message; consumer ghi mã đó vào bảng <code>processed_keys</code> có ràng buộc UNIQUE, ghi không được nghĩa là message đã được xử lý rồi. (2) <strong>Chèn có điều kiện</strong>: <code>INSERT ... ON CONFLICT DO NOTHING</code>, lần chạy thứ hai không làm gì cả. (3) <strong>Cập nhật có điều kiện</strong>: <code>UPDATE orders SET status = 'paid' WHERE id = 1 AND status = 'pending'</code>; nếu không có dòng nào được cập nhật thì đơn đã được xử lý trước đó.</p>
           </div>
         </div>
 
         <h3>Những vấn đề vận hành ít ai nói</h3>
         <ul class="list-bullet">
-          <li><strong>Consumer lag</strong> — số message chưa xử lý. Lag tăng đều nghĩa là consumer chậm hơn producer. Phải alert trên lag, không chỉ trên error rate.</li>
-          <li><strong>Poison message</strong> — message luôn làm consumer crash. Không có dead-letter queue (DLQ) thì consumer chết vòng lặp vô hạn ở đầu queue, chặn toàn bộ message sau.</li>
-          <li><strong>Ordering</strong> — Kafka chỉ đảm bảo thứ tự trong 1 partition. Muốn tất cả event của 1 user theo thứ tự, phải set partition key = <code>user_id</code>. Hệ quả: hot user tạo hot partition.</li>
-          <li><strong>Rebalance</strong> — khi thêm consumer, partition bị chia lại, có khoảng dừng ngắn. Với processing lâu, phải cấu hình <code>max.poll.interval.ms</code> và heartbeat hợp lý.</li>
-          <li><strong>Backpressure</strong> — khi consumer không theo kịp, phải giới hạn producer (bounded queue, 429) thay vì để lag phình tới hàng tỷ message.</li>
+          <li><strong>Consumer lag</strong> (độ trễ của consumer): số message chưa được xử lý. Lag tăng đều nghĩa là consumer xử lý chậm hơn tốc độ producer gửi vào. Cần cảnh báo theo lag, không chỉ theo tỉ lệ lỗi, vì consumer có thể chạy "không lỗi" mà vẫn tụt lại phía sau hàng giờ.</li>
+          <li><strong>Poison message</strong> (message độc): một message lần nào cũng làm consumer lỗi, ví dụ vì dữ liệu sai định dạng. Nếu cứ thử lại mãi, nó chặn mọi message phía sau. Cách xử lý: sau vài lần thử thì chuyển nó sang một hàng đợi riêng gọi là <span class="kw">dead-letter queue</span> (DLQ) để người xem xét sau.</li>
+          <li><strong>Thứ tự</strong>: Kafka chỉ giữ thứ tự trong một partition. Muốn mọi sự kiện của một người dùng được xử lý đúng thứ tự, phải dùng <code>user_id</code> làm partition key để chúng luôn vào cùng một partition. Hệ quả: người dùng có quá nhiều sự kiện sẽ làm partition của họ quá tải.</li>
+          <li><strong>Rebalance</strong>: khi thêm hoặc bớt consumer trong một nhóm, các partition được chia lại, và có một khoảng dừng ngắn. Nếu xử lý mỗi message mất lâu, phải chỉnh các cấu hình như <code>max.poll.interval.ms</code> để Kafka không tưởng consumer đã chết.</li>
+          <li><strong>Backpressure</strong>: khi consumer không theo kịp, cần giới hạn phía producer (hàng đợi có sức chứa tối đa, trả 429) thay vì để lag phình lên hàng tỉ message.</li>
         </ul>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Đừng dùng queue để che giấu thiết kế sai</div>
-            <p>Nếu user phải <em>chờ</em> kết quả, queue không giúp gì — bạn chỉ chuyển latency từ đồng bộ sang polling. Queue đúng khi: công việc không cần kết quả ngay, cần retry bền bỉ, hoặc cần nhiều consumer độc lập. Queue sai khi: chỉ để "trông có vẻ scalable" mà không có lý do rõ ràng — bạn đánh đổi sự đơn giản lấy eventual consistency, vận hành phức tạp, và debug khó hơn nhiều.</p>
+            <p>Nếu người dùng vẫn phải <em>chờ</em> kết quả, queue không giúp gì: bạn chỉ đổi từ chờ trực tiếp sang hỏi đi hỏi lại "xong chưa?". Queue đúng chỗ khi: việc không cần kết quả ngay, cần thử lại bền bỉ khi lỗi, hoặc nhiều hệ thống cùng cần biết một sự kiện. Thêm queue chỉ để "trông có vẻ dễ scale" là đánh đổi sự đơn giản lấy dữ liệu đến chậm, vận hành phức tạp và gỡ lỗi khó hơn nhiều.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Message queue cho phép trả lời người dùng ngay và xử lý việc chậm ở phía sau.</li>
+              <li>Queue (SQS, RabbitMQ): mỗi message một consumer, xử lý xong thì xoá. Log (Kafka): message ở lại, nhiều nhóm cùng đọc, đọc lại được.</li>
+              <li>Mặc định là at-least-once, nên consumer phải idempotent.</li>
+              <li>Theo dõi consumer lag, dùng dead-letter queue cho message lỗi, chọn partition key khi cần giữ thứ tự.</li>
+            </ul>
           </div>
         </div>

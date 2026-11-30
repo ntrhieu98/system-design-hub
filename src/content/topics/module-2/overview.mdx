@@ -1,120 +1,141 @@
 ---
 title: "Bản đồ building blocks — mỗi cái giải quyết vấn đề gì"
-description: "Trước khi học từng cái, hãy nhìn chúng như một bộ đồ nghề. Mỗi dụng cụ tồn tại vì một vấn đề cụ thể. Nếu bạn không nêu được vấn đề, bạn đang over-engineer."
+description: "Load balancer, cache, message queue, CDN... là các khối lắp ghép có sẵn của hầu hết hệ thống lớn. Trước khi học từng khối, hãy xem mỗi khối giải quyết vấn đề gì. Nếu không nêu được vấn đề, bạn đang thiết kế thừa."
 module: 2
 order: 1
 num: "2.1"
 sectionId: "overview"
 ---
-<p>Trước khi học từng cái, hãy nhìn chúng như một <span class="kw">bộ đồ nghề</span>. Mỗi dụng cụ tồn tại vì một vấn đề cụ thể. Nếu bạn không nêu được vấn đề, bạn đang over-engineer.</p>
+<p>Hệ thống lớn ít khi được xây từ con số không. Chúng được lắp từ một số <span class="kw">building block</span> (khối lắp ghép) quen thuộc: load balancer, cache, message queue, CDN... Hãy xem chúng như một <strong>bộ đồ nghề</strong>: mỗi dụng cụ tồn tại vì một vấn đề cụ thể. Biết khi nào cần dùng quan trọng ngang với biết cách dùng. Nếu bạn không nêu được vấn đề mà một khối giải quyết, bạn đang thiết kế thừa (over-engineering).</p>
+        <p>Bài này là bản đồ tổng quan. Mỗi khối sẽ có một bài riêng trong module này.</p>
 
+        <div class="diagram">
+          <svg viewBox="0 0 760 450" role="img" aria-label="Vị trí các building block trong một kiến trúc web điển hình: client, CDN, API gateway, load balancer, service, cache, database, message queue, worker và search index">
+            <defs>
+              <marker id="m2a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+                <polygon points="0 0, 10 4, 0 8" fill="#505a68"/>
+              </marker>
+            </defs>
+            <g font-size="11" font-weight="700" fill="#151515" text-anchor="middle">
+              <rect x="18" y="180" width="88" height="46" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+              <text x="62" y="200">Client</text>
+              <text x="62" y="214" font-size="9.5" fill="#505a68">trình duyệt/app</text>
+
+              <rect x="130" y="172" width="96" height="62" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+              <text x="178" y="194">CDN</text>
+              <text x="178" y="208" font-size="9.5" fill="#505a68">trả file tĩnh,</text>
+              <text x="178" y="222" font-size="9.5" fill="#505a68">chuyển tiếp còn lại</text>
+
+              <rect x="250" y="172" width="104" height="62" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="302" y="194">API Gateway</text>
+              <text x="302" y="208" font-size="9.5" fill="#505a68">xác thực</text>
+              <text x="302" y="222" font-size="9.5" fill="#505a68">rate limit</text>
+
+              <rect x="378" y="172" width="96" height="62" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+              <text x="426" y="194">Load</text>
+              <text x="426" y="208">Balancer</text>
+              <text x="426" y="222" font-size="9.5" fill="#505a68">chia tải</text>
+
+              <rect x="498" y="172" width="104" height="62" rx="9" fill="#ffffff" stroke="#151515" stroke-width="2"/>
+              <text x="550" y="194">Service</text>
+              <text x="550" y="208" font-size="9.5" fill="#505a68">stateless</text>
+              <text x="550" y="222" font-size="9.5" fill="#505a68">chạy N bản</text>
+
+              <rect x="640" y="30" width="104" height="48" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+              <text x="692" y="50">Redis</text>
+              <text x="692" y="64" font-size="9.5" fill="#505a68">cache</text>
+
+              <rect x="640" y="100" width="104" height="48" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+              <text x="692" y="120">Primary DB</text>
+              <text x="692" y="134" font-size="9.5" fill="#505a68">nhận lệnh ghi</text>
+
+              <rect x="640" y="170" width="104" height="48" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+              <text x="692" y="190">Replicas</text>
+              <text x="692" y="204" font-size="9.5" fill="#505a68">phục vụ đọc</text>
+
+              <rect x="640" y="262" width="104" height="48" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+              <text x="692" y="282">Message queue</text>
+              <text x="692" y="296" font-size="9.5" fill="#505a68">Kafka, SQS...</text>
+
+              <rect x="498" y="320" width="104" height="48" rx="9" fill="#ffffff" stroke="#151515" stroke-width="2"/>
+              <text x="550" y="340">Worker</text>
+              <text x="550" y="354" font-size="9.5" fill="#505a68">xử lý nền</text>
+
+              <rect x="640" y="370" width="104" height="48" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="692" y="390">Elasticsearch</text>
+              <text x="692" y="404" font-size="9.5" fill="#505a68">search index</text>
+            </g>
+            <g stroke="#505a68" stroke-width="2" marker-end="url(#m2a)">
+              <line x1="106" y1="203" x2="128" y2="203"/>
+              <line x1="226" y1="203" x2="248" y2="203"/>
+              <line x1="354" y1="203" x2="376" y2="203"/>
+              <line x1="474" y1="203" x2="496" y2="203"/>
+              <line x1="602" y1="182" x2="638" y2="62"/>
+              <line x1="602" y1="192" x2="638" y2="128"/>
+              <line x1="602" y1="203" x2="638" y2="196"/>
+              <line x1="602" y1="222" x2="638" y2="278"/>
+              <line x1="660" y1="312" x2="606" y2="336"/>
+              <line x1="604" y1="356" x2="638" y2="384"/>
+            </g>
+            <text x="628" y="252" font-size="9" font-weight="600" fill="#505a68">đẩy việc</text>
+            <text x="650" y="336" font-size="9" font-weight="600" fill="#505a68">lấy việc</text>
+            <text x="618" y="392" font-size="9" font-weight="600" fill="#505a68" text-anchor="end">cập nhật</text>
+
+            <rect x="18" y="300" width="440" height="64" rx="9" fill="#f8fafc" stroke="#151515" stroke-width="2" stroke-dasharray="5 4"/>
+            <text x="32" y="322" font-size="10.5" font-weight="800" fill="#151515">Dùng chung cho mọi service (không nằm trên đường đi của request):</text>
+            <text x="32" y="342" font-size="10" font-weight="600" fill="#505a68">• Service discovery: cho biết các bản của một service đang chạy ở địa chỉ nào</text>
+            <text x="32" y="357" font-size="10" font-weight="600" fill="#505a68">• ID generator: cấp ID không trùng cho dữ liệu mới</text>
+
+            <text x="380" y="438" text-anchor="middle" font-size="10.5" fill="#505a68" font-weight="600">Đọc: Client → CDN → Gateway → LB → Service → Redis, hoặc Replica nếu cache không có. Việc chậm: Service → Queue → Worker.</text>
+          </svg>
+          <div class="diagram-cap">Hình 2.1 — Vị trí của các building block trong một kiến trúc web điển hình. Hệ thống thật thường chỉ cần một phần trong số này.</div>
+        </div>
+
+        <h3>Mỗi khối giải quyết vấn đề gì?</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Building block</th><th>Vấn đề nó giải quyết</th><th>Triệu chứng nếu thiếu</th><th>Triệu chứng nếu lạm dụng</th></tr></thead>
+            <thead><tr><th>Building block</th><th>Vấn đề nó giải quyết</th><th>Dấu hiệu đang thiếu</th><th>Cái giá khi dùng</th></tr></thead>
             <tbody>
-              <tr><td><strong>Load Balancer</strong></td><td>Một máy không chịu nổi tải; cần HA</td><td>1 server quá tải, downtime khi chết</td><td>Thêm 1 hop latency; LB thành SPOF nếu chỉ 1 cái</td></tr>
-              <tr><td><strong>Cache</strong></td><td>Đọc lặp lại tốn kém; DB là bottleneck</td><td>DB chết vì read; P99 cao</td><td>Dữ liệu stale, invalidate sai, cache stampede</td></tr>
-              <tr><td><strong>Rate Limiter</strong></td><td>Bảo vệ hệ thống khỏi abuse/burst</td><td>Bị DDoS, 1 client chiếm hết tài nguyên</td><td>Chặn nhầm user thật; thêm 1 round-trip Redis</td></tr>
-              <tr><td><strong>Message Queue</strong></td><td>Tách producer/consumer, xử lý bất đồng bộ</td><td>Request chậm vì gọi đồng bộ; mất task khi crash</td><td>Lag tăng vô hạn; khó debug; eventual consistency</td></tr>
-              <tr><td><strong>CDN</strong></td><td>Nội dung tĩnh đi xa; origin quá tải</td><td>Latency toàn cầu cao; egress cost lớn</td><td>Cache nội dung động → sai dữ liệu per-user</td></tr>
-              <tr><td><strong>Search Index</strong></td><td>Cần full-text search, fuzzy, ranking</td><td>LIKE '%x%' full scan, chậm và không xếp hạng</td><td>Đồng bộ index trễ; tốn storage gấp 2–3×</td></tr>
-              <tr><td><strong>API Gateway</strong></td><td>Xác thực, rate limit, routing tập trung</td><td>Mỗi service tự làm auth → trùng lặp, lệch nhau</td><td>Gateway phình to thành monolith mới</td></tr>
-              <tr><td><strong>Service Discovery</strong></td><td>Instance IP thay đổi liên tục</td><td>Hard-code IP; deploy xong là hỏng</td><td>Thêm phụ thuộc; DNS cache TTL gây lỗi</td></tr>
-              <tr><td><strong>ID Generator</strong></td><td>Cần ID duy nhất, không đoán được, sắp xếp được</td><td>Auto-increment 1 DB không scale; UUID random phá index</td><td>Clock skew làm ID trùng/lệch</td></tr>
+              <tr><td><strong>Load balancer</strong> (2.2)</td><td>Một máy không chịu nổi tải; một máy hỏng là cả hệ thống dừng</td><td>Một server quá tải; deploy hay server hỏng là người dùng thấy lỗi</td><td>Thêm một chặng mạng; bản thân load balancer cũng phải có dự phòng</td></tr>
+              <tr><td><strong>Cache</strong> (2.3)</td><td>Cùng một dữ liệu bị đọc đi đọc lại, database quá tải vì đọc</td><td>Database bận chủ yếu vì lệnh đọc; trang tải chậm</td><td>Dữ liệu có thể cũ; xoá cache sai lúc gây lỗi khó tìm</td></tr>
+              <tr><td><strong>Rate limiter</strong> (2.4)</td><td>Một client gửi quá nhiều request, cố ý hay vô tình</td><td>Một client chiếm hết tài nguyên, bị spam, bị dò mật khẩu</td><td>Có thể chặn nhầm người dùng thật; thêm một lần kiểm tra mỗi request</td></tr>
+              <tr><td><strong>Message queue</strong> (2.5)</td><td>Việc chậm làm người dùng phải chờ; hai hệ thống phụ thuộc chặt vào nhau</td><td>Request chậm vì phải gửi email, xử lý ảnh ngay; mất việc khi server sập giữa chừng</td><td>Kết quả có sau, không ngay lập tức; khó theo dõi lỗi hơn</td></tr>
+              <tr><td><strong>CDN</strong> (2.6)</td><td>Người dùng ở xa tải file chậm; server gốc tốn băng thông</td><td>Người dùng nước ngoài tải trang chậm; hoá đơn băng thông cao</td><td>Lỡ cache nội dung riêng của từng người thì người khác nhìn thấy</td></tr>
+              <tr><td><strong>Search index</strong> (2.7)</td><td>Cần tìm kiếm văn bản: gõ sai chính tả, xếp hạng kết quả</td><td>Dùng <code>LIKE '%từ khoá%'</code>, quét cả bảng, chậm và không xếp hạng</td><td>Thêm một hệ thống phải lưu và đồng bộ; kết quả tìm kiếm trễ hơn dữ liệu gốc</td></tr>
+              <tr><td><strong>API gateway</strong> (2.8)</td><td>Xác thực, giới hạn tốc độ, định tuyến làm ở một chỗ cho mọi service</td><td>Mỗi service tự làm xác thực, mỗi nơi một kiểu</td><td>Gateway dễ phình to, ôm cả logic nghiệp vụ</td></tr>
+              <tr><td><strong>Service discovery</strong> (2.8)</td><td>Địa chỉ IP của các service thay đổi liên tục khi deploy, scale</td><td>Ghi cứng địa chỉ IP trong cấu hình, deploy xong là gọi nhầm chỗ</td><td>Thêm một hệ thống phải luôn chạy; thông tin địa chỉ có thể bị cũ</td></tr>
+              <tr><td><strong>ID generator</strong> (2.8)</td><td>Cần ID không trùng khi có nhiều database, và nên sắp xếp được theo thời gian</td><td>Auto-increment chỉ chạy trên một database; UUID ngẫu nhiên làm index ghi chậm</td><td>Phụ thuộc đồng hồ máy; đồng hồ lùi có thể sinh ID trùng (bài 0.8)</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Thứ tự ưu tiên khi thiết kế</h3>
-        <p>Khi phỏng vấn, đừng vẽ cả 9 block. Thứ tự hợp lý là:</p>
+        <h3>Thêm khối theo thứ tự nào?</h3>
+        <p>Đừng vẽ cả 9 khối ngay từ đầu. Bắt đầu từ thứ đơn giản nhất chạy được, rồi chỉ thêm khối khi con số cho thấy cần:</p>
         <ol class="list-num">
-          <li><strong>Luồng cơ bản chạy được</strong> — client → API → DB. Vẽ cái này trước, nó chiếm 80% thời gian.</li>
-          <li><strong>Chỗ nào đọc nhiều</strong> → thêm cache + read replica.</li>
-          <li><strong>Chỗ nào cần scale ngang</strong> → thêm load balancer.</li>
-          <li><strong>Chỗ nào cần bảo vệ</strong> → rate limiter, auth.</li>
-          <li><strong>Chỗ nào chậm nhưng không cần đồng bộ</strong> → message queue.</li>
-          <li><strong>Chỗ nào cần tìm kiếm</strong> → search index.</li>
+          <li><strong>Luồng cơ bản</strong>: client → service → database. Vẽ cái này trước và đảm bảo nó đúng.</li>
+          <li><strong>Đọc nhiều</strong> → thêm cache và replica.</li>
+          <li><strong>Một server không đủ, hoặc cần chịu được server hỏng</strong> → nhiều server sau load balancer.</li>
+          <li><strong>Cần bảo vệ</strong> → xác thực, rate limiter (thường đặt ở API gateway).</li>
+          <li><strong>Có việc chậm mà người dùng không cần chờ</strong> → message queue và worker.</li>
+          <li><strong>Cần tìm kiếm văn bản</strong> → search index.</li>
         </ol>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Lỗi phổ biến: vẽ hết building block ngay từ phút thứ 5</div>
-            <p>Người phỏng vấn sẽ hỏi "tại sao cần cái này?" và bạn phải trả lời bằng <em>con số</em>. Nếu ước lượng ra 500 QPS, một Postgres đơn là đủ — thêm Kafka chỉ làm hệ thống khó vận hành hơn mà không giải quyết vấn đề nào.</p>
+            <p>Người phỏng vấn sẽ hỏi "vì sao cần cái này?", và câu trả lời tốt nhất là một <em>con số</em>. Nếu ước lượng ra 500 QPS, một PostgreSQL là đủ. Thêm Kafka lúc đó chỉ làm hệ thống khó vận hành hơn mà không giải quyết vấn đề nào.</p>
           </div>
         </div>
 
-        <div class="diagram">
-          <svg viewBox="0 0 760 420" role="img" aria-label="Sơ đồ vị trí các building block trong một kiến trúc web điển hình">
-            <defs>
-              <marker id="m2a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
-                <polygon points="0 0, 10 4, 0 8" fill="#505a68"/>
-              </marker>
-            </defs>
-            <g font-size="11" font-weight="700" fill="#151515">
-              <rect x="18" y="180" width="88" height="46" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="62" y="200" text-anchor="middle">Client</text>
-              <text x="62" y="214" text-anchor="middle" font-size="9.5" fill="#505a68">browser/app</text>
-
-              <rect x="130" y="172" width="96" height="62" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-              <text x="178" y="194" text-anchor="middle">CDN edge</text>
-              <text x="178" y="208" text-anchor="middle" font-size="9.5" fill="#505a68">static + TLS</text>
-              <text x="178" y="222" text-anchor="middle" font-size="9.5" fill="#505a68">cache</text>
-
-              <rect x="250" y="172" width="104" height="62" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="302" y="194" text-anchor="middle">API Gateway</text>
-              <text x="302" y="208" text-anchor="middle" font-size="9.5" fill="#505a68">auth · rate limit</text>
-              <text x="302" y="222" text-anchor="middle" font-size="9.5" fill="#505a68">routing</text>
-
-              <rect x="378" y="172" width="96" height="62" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-              <text x="426" y="194" text-anchor="middle">Load Balancer</text>
-              <text x="426" y="208" text-anchor="middle" font-size="9.5" fill="#505a68">L7 · health</text>
-              <text x="426" y="222" text-anchor="middle" font-size="9.5" fill="#505a68">check</text>
-
-              <rect x="498" y="120" width="104" height="52" rx="9" fill="#ffffff" stroke="#151515" stroke-width="2"/>
-              <text x="550" y="142" text-anchor="middle">Service A</text>
-              <text x="550" y="156" text-anchor="middle" font-size="9.5" fill="#505a68">stateless ×N</text>
-
-              <rect x="498" y="184" width="104" height="52" rx="9" fill="#ffffff" stroke="#151515" stroke-width="2"/>
-              <text x="550" y="206" text-anchor="middle">Service B</text>
-              <text x="550" y="220" text-anchor="middle" font-size="9.5" fill="#505a68">stateless ×N</text>
-
-              <rect x="498" y="248" width="104" height="52" rx="9" fill="#ffffff" stroke="#151515" stroke-width="2"/>
-              <text x="550" y="270" text-anchor="middle">Worker</text>
-              <text x="550" y="284" text-anchor="middle" font-size="9.5" fill="#505a68">async ×N</text>
-
-              <rect x="640" y="60" width="104" height="48" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-              <text x="692" y="80" text-anchor="middle">Redis</text>
-              <text x="692" y="94" text-anchor="middle" font-size="9.5" fill="#505a68">cache</text>
-
-              <rect x="640" y="122" width="104" height="48" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-              <text x="692" y="142" text-anchor="middle">Kafka</text>
-              <text x="692" y="156" text-anchor="middle" font-size="9.5" fill="#505a68">event log</text>
-
-              <rect x="640" y="184" width="104" height="48" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-              <text x="692" y="204" text-anchor="middle">Primary DB</text>
-              <text x="692" y="218" text-anchor="middle" font-size="9.5" fill="#505a68">write</text>
-
-              <rect x="640" y="246" width="104" height="48" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-              <text x="692" y="266" text-anchor="middle">Replicas</text>
-              <text x="692" y="280" text-anchor="middle" font-size="9.5" fill="#505a68">read</text>
-
-              <rect x="640" y="308" width="104" height="48" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="692" y="328" text-anchor="middle">Elasticsearch</text>
-              <text x="692" y="342" text-anchor="middle" font-size="9.5" fill="#505a68">search index</text>
-
-              <line x1="106" y1="203" x2="128" y2="203" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="226" y1="203" x2="248" y2="203" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="354" y1="203" x2="376" y2="203" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="474" y1="192" x2="496" y2="150" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="474" y1="203" x2="496" y2="208" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="474" y1="214" x2="496" y2="268" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="602" y1="146" x2="638" y2="90" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="602" y1="200" x2="638" y2="206" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="602" y1="274" x2="638" y2="148" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-              <line x1="602" y1="212" x2="638" y2="268" stroke="#505a68" stroke-width="2" marker-end="url(#m2a)"/>
-            </g>
-            <text x="380" y="398" text-anchor="middle" font-size="11" fill="#505a68" font-weight="600">Luồng đọc: CDN → Gateway → LB → Service → Redis (hit) hoặc Replica (miss)</text>
-          </svg>
-          <div class="diagram-cap">Hình 1 — Vị trí tương đối của 9 building block trong một kiến trúc web điển hình</div>
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Mỗi building block giải quyết một vấn đề cụ thể và có cái giá riêng.</li>
+              <li>Bắt đầu từ client → service → database, chỉ thêm khối khi có lý do bằng con số.</li>
+              <li>Cache và replica cho đọc nhiều, load balancer cho nhiều server, queue cho việc chậm, CDN cho file tĩnh và người dùng ở xa.</li>
+            </ul>
+          </div>
         </div>
