@@ -1,12 +1,21 @@
 ---
 title: "Mạng máy tính: OSI, TCP/IP và đường đi của một request"
-description: "Khi bạn gõ một URL và nhấn Enter, có khoảng 15 bước xảy ra trước khi byte đầu tiên hiện ra. Hiểu đường đi này giúp bạn biết nút thắt nằm ở đâu khi hệ thống chậm."
+description: "Từ lúc bạn nhấn Enter đến khi nhận được byte dữ liệu đầu tiên, request phải đi qua nhiều bước: tìm địa chỉ, mở kết nối, mã hoá, xử lý. Hiểu đường đi này giúp bạn biết hệ thống chậm ở đâu."
 module: 0
 order: 1
 num: "0.1"
 sectionId: "network"
 ---
-<p>Khi bạn gõ một URL và nhấn Enter, có khoảng 15 bước xảy ra trước khi byte đầu tiên hiện ra. Hiểu đường đi này giúp bạn biết <span class="kw">nút thắt</span> nằm ở đâu khi hệ thống chậm.</p>
+<p>Khi bạn gõ một URL và nhấn Enter, trình duyệt phải làm nhiều việc trước khi nhận được byte dữ liệu đầu tiên: tìm địa chỉ của server, mở kết nối, thiết lập mã hoá, gửi request rồi chờ server xử lý. Bước nào cũng tốn thời gian. Khi hệ thống chậm, việc đầu tiên là tìm ra <span class="kw">điểm nghẽn</span> nằm ở bước nào. Bài này giúp bạn làm được việc đó.</p>
+
+        <h3>Vài thuật ngữ cần biết trước</h3>
+        <ul class="list-bullet">
+          <li><strong>Địa chỉ IP</strong> — "địa chỉ nhà" của một máy trên mạng, ví dụ <code>93.184.215.14</code>.</li>
+          <li><strong>Port</strong> — "số phòng" trong ngôi nhà đó, cho biết dữ liệu gửi tới chương trình nào trên máy. Web dùng port 80 (HTTP) và 443 (HTTPS).</li>
+          <li><strong>Gói tin (packet)</strong> — dữ liệu không được gửi một cục mà bị cắt thành nhiều mảnh nhỏ, mỗi mảnh đi riêng trên mạng rồi được ráp lại ở đầu nhận.</li>
+          <li><strong>Giao thức (protocol)</strong> — bộ quy tắc hai bên thống nhất để hiểu nhau, giống như hai người phải nói chung một ngôn ngữ. HTTP, TCP, IP đều là giao thức.</li>
+          <li><strong>RTT (Round-Trip Time)</strong> — thời gian để một gói tin đi từ máy bạn tới server rồi quay về. Từ Việt Nam tới Singapore khoảng 30–50&nbsp;ms, tới Mỹ khoảng 150–250&nbsp;ms. Đây là đơn vị quan trọng nhất trong bài, vì mỗi lần hai bên "hỏi – đáp" là mất thêm 1 RTT.</li>
+        </ul>
 
         <div class="diagram">
           <svg viewBox="0 0 720 400" role="img" aria-label="So sánh mô hình OSI 7 tầng và TCP/IP 4 tầng">
@@ -44,13 +53,15 @@ sectionId: "network"
             <g font-size="12" font-weight="700">
               <rect x="430" y="44" width="180" height="126" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
               <text x="520" y="90" text-anchor="middle" fill="#151515">Application</text>
-              <text x="520" y="110" text-anchor="middle" font-size="10" font-weight="600" fill="#505a68">HTTP, DNS, TLS, WS</text>
+              <text x="520" y="110" text-anchor="middle" font-size="10" font-weight="600" fill="#505a68">HTTP, DNS, TLS, WebSocket</text>
 
               <rect x="430" y="176" width="180" height="38" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="520" y="200" text-anchor="middle" fill="#151515">Transport</text>
+              <text x="520" y="194" text-anchor="middle" fill="#151515">Transport</text>
+              <text x="520" y="208" text-anchor="middle" font-size="10" font-weight="600" fill="#505a68">TCP, UDP</text>
 
               <rect x="430" y="220" width="180" height="38" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="520" y="244" text-anchor="middle" fill="#151515">Internet</text>
+              <text x="520" y="238" text-anchor="middle" fill="#151515">Internet</text>
+              <text x="520" y="252" text-anchor="middle" font-size="10" font-weight="600" fill="#505a68">IP</text>
 
               <rect x="430" y="264" width="180" height="82" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
               <text x="520" y="300" text-anchor="middle" fill="#151515">Network Access</text>
@@ -58,44 +69,119 @@ sectionId: "network"
             </g>
 
             <line x1="246" y1="63" x2="424" y2="80" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
-            <line x1="246" y1="151" x2="424" y2="95" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
+            <line x1="246" y1="107" x2="424" y2="107" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
+            <line x1="246" y1="151" x2="424" y2="134" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
             <line x1="246" y1="195" x2="424" y2="195" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
             <line x1="246" y1="239" x2="424" y2="239" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
-            <line x1="246" y1="305" x2="424" y2="305" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
+            <line x1="246" y1="283" x2="424" y2="295" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
+            <line x1="246" y1="327" x2="424" y2="315" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0a)"/>
 
-            <text x="360" y="380" text-anchor="middle" font-size="11" font-weight="600" fill="#505a68">Data Link + Physical gộp thành Network Access</text>
+            <text x="360" y="380" text-anchor="middle" font-size="11" font-weight="600" fill="#505a68">3 tầng trên của OSI gộp thành Application, 2 tầng dưới gộp thành Network Access</text>
           </svg>
-          <div class="diagram-cap">Hình 0.1 — Ánh xạ OSI 7 tầng sang TCP/IP 4 tầng. Khi debug, ta thường nói theo TCP/IP.</div>
+          <div class="diagram-cap">Hình 0.1 — Ánh xạ OSI 7 tầng sang TCP/IP 4 tầng. Khi làm việc thực tế, ta thường nghĩ theo TCP/IP nhưng vẫn gọi tên tầng theo số của OSI.</div>
+        </div>
+
+        <h3>Bốn tầng TCP/IP làm gì?</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Tầng</th><th>Lo việc gì</th><th>Ví dụ</th></tr></thead>
+            <tbody>
+              <tr><td>Application</td><td>Nội dung hai chương trình trao đổi với nhau</td><td>HTTP, DNS, TLS</td></tr>
+              <tr><td>Transport</td><td>Đưa dữ liệu tới đúng chương trình (port); có đảm bảo tới nơi, đúng thứ tự hay không</td><td>TCP, UDP</td></tr>
+              <tr><td>Internet</td><td>Đánh địa chỉ và tìm đường qua nhiều mạng để tới máy đích</td><td>IP, router</td></tr>
+              <tr><td>Network Access</td><td>Truyền tín hiệu thật qua dây cáp hoặc sóng tới thiết bị kế tiếp</td><td>Wi-Fi, Ethernet, cáp quang</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout callout-note">
+          <div class="callout-ico">∑</div>
+          <div class="callout-body">
+            <div class="callout-title">Vậy OSI còn dùng làm gì?</div>
+            <p>Để gọi tên. Khi đọc tài liệu system design, bạn sẽ gặp <span class="kw">L4 load balancer</span> (chia tải dựa trên IP và port, tầng 4 Transport) và <span class="kw">L7 load balancer</span> (đọc được nội dung HTTP như URL, header, tầng 7 Application). Các con số đó lấy từ OSI, nên bạn chỉ cần nhớ số của 4 tầng: 7, 4, 3 và 2.</p>
+          </div>
         </div>
 
         <h3>Đường đi của một request HTTPS</h3>
+        <p>Giả sử ứng dụng gọi <code>https://api.example.com/orders</code> lần đầu. Đây là những gì xảy ra:</p>
         <ol class="list-num">
-          <li><strong>DNS lookup</strong> — <code>api.example.com</code> → IP. Có thể mất 20–120&nbsp;ms nếu cache miss.</li>
-          <li><strong>TCP handshake</strong> — SYN → SYN-ACK → ACK. 1 RTT.</li>
-          <li><strong>TLS handshake</strong> — ClientHello → ServerHello + cert → Finished. TLS 1.3 tốn 1 RTT (0-RTT nếu resume).</li>
-          <li><strong>HTTP request</strong> — Gửi request qua kết nối đã mã hoá.</li>
-          <li><strong>Đi qua hạ tầng</strong> — CDN edge → load balancer → app server → cache → DB.</li>
-          <li><strong>Response</strong> — Trả ngược lại, có thể qua nén (gzip/brotli) và cache.</li>
+          <li><strong>DNS lookup</strong>: đổi tên miền <code>api.example.com</code> thành địa chỉ IP, giống tra danh bạ để lấy số điện thoại. Nếu kết quả đã có sẵn trong cache thì gần như không tốn thời gian. Nếu chưa có (cache miss), bước này có thể mất 20–120&nbsp;ms. Chi tiết ở bài 0.3.</li>
+          <li><strong>TCP handshake</strong>: trước khi gửi dữ liệu, hai bên "bắt tay" để xác nhận cả hai đều sẵn sàng. Client gửi <code>SYN</code> ("tôi muốn kết nối"), server đáp <code>SYN-ACK</code> ("ok, tôi sẵn sàng"), client gửi <code>ACK</code> ("bắt đầu nhé"). Tốn <strong>1 RTT</strong>.</li>
+          <li><strong>TLS handshake</strong>: hai bên kiểm tra chứng chỉ (để chắc chắn đang nói chuyện với đúng server, không phải kẻ giả mạo) và thống nhất khoá mã hoá. TLS 1.3 tốn <strong>1 RTT</strong>; TLS 1.2 cũ hơn tốn 2 RTT. Nếu client từng kết nối tới server này trước đó, có thể dùng lại phiên cũ và giảm xuống 0 RTT. Chi tiết ở bài 0.3.</li>
+          <li><strong>Gửi HTTP request</strong>: lúc này mới thực sự gửi <code>GET /orders</code> qua kết nối đã mã hoá.</li>
+          <li><strong>Đi qua hạ tầng phía server</strong>: request thường đi qua CDN (máy chủ đặt gần người dùng) → load balancer (chia request cho nhiều server) → app server (chạy code của bạn) → cache hoặc database. Nếu CDN đã có sẵn câu trả lời, request dừng ngay tại CDN.</li>
+          <li><strong>Nhận response</strong>: dữ liệu đi ngược lại đường cũ, thường được nén (gzip, brotli) để nhẹ hơn. Từ lúc gửi request đến khi nhận byte đầu tiên của response gọi là <span class="kw">TTFB</span> (Time To First Byte).</li>
         </ol>
+
+        <h3>Tính thử: thời gian thật sự đi đâu?</h3>
+        <p>Giả sử RTT tới server là 100&nbsp;ms và server cần 50&nbsp;ms để xử lý request:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Bước</th><th>Thời gian</th></tr></thead>
+            <tbody>
+              <tr><td>DNS (cache miss)</td><td>~50&nbsp;ms</td></tr>
+              <tr><td>TCP handshake</td><td>100&nbsp;ms (1 RTT)</td></tr>
+              <tr><td>TLS 1.3 handshake</td><td>100&nbsp;ms (1 RTT)</td></tr>
+              <tr><td>Gửi request + nhận response</td><td>100&nbsp;ms (1 RTT)</td></tr>
+              <tr><td>Server xử lý</td><td>50&nbsp;ms</td></tr>
+              <tr><td><strong>Tổng</strong></td><td><strong>~400&nbsp;ms</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Trong 400&nbsp;ms đó, code của bạn chỉ chạy 50&nbsp;ms. Phần lớn thời gian còn lại là <span class="kw-y">chờ dữ liệu đi lại trên mạng</span>. Có hai bài học:</p>
+        <ul class="list-bullet">
+          <li><strong>Tái sử dụng kết nối</strong> (keep-alive, connection pool): request thứ hai trên cùng kết nối bỏ qua được DNS, TCP và TLS, chỉ còn ~150&nbsp;ms.</li>
+          <li><strong>Đưa server lại gần người dùng</strong> (CDN, đặt server ở nhiều khu vực): RTT giảm từ 100&nbsp;ms xuống 10&nbsp;ms thì mọi bước đều nhanh lên. Không có cách tối ưu code nào giúp tín hiệu đi nhanh hơn tốc độ ánh sáng.</li>
+        </ul>
+
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Bash — tự đo từng bước bằng curl</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>curl -o /dev/null -s -w <span class="c-str">"DNS:  %&#123;time_namelookup&#125;s\nTCP:  %&#123;time_connect&#125;s\nTLS:  %&#123;time_appconnect&#125;s\nTTFB: %&#123;time_starttransfer&#125;s\n"</span> https://example.com&#10;&#10;<span class="c-out">DNS:  0.021s</span>&#10;<span class="c-out">TCP:  0.048s</span>&#10;<span class="c-out">TLS:  0.081s</span>&#10;<span class="c-out">TTFB: 0.152s</span>&#10;&#10;<span class="c-com"># Các mốc được tính cộng dồn từ lúc bắt đầu, nên muốn biết một bước tốn bao lâu</span>&#10;<span class="c-com"># thì lấy mốc đó trừ mốc trước. Ví dụ TCP handshake = 0.048 - 0.021 = 27 ms ≈ 1 RTT.</span></code></pre>
+        </div>
+        <p>Nếu không quen dòng lệnh, bạn có thể mở DevTools của trình duyệt (F12), vào tab <strong>Network</strong>, bấm vào một request rồi chọn <strong>Timing</strong> để xem cùng thông tin dưới dạng biểu đồ.</p>
 
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Vì sao system designer quan tâm tầng nào?</div>
-            <p>Mỗi tầng có cách tối ưu riêng: DNS/CDN giảm RTT ở tầng application; TCP tuning (congestion window) ở tầng transport; bỏ TLS session cache làm tăng CPU ở tầng presentation. Chọn sai tầng để tối ưu là lý do phổ biến khiến hệ thống không nhanh lên.</p>
+            <div class="callout-title">Vì sao system designer cần biết request chậm ở tầng nào?</div>
+            <p>Vì mỗi tầng có cách tối ưu riêng. Ở tầng Application: cache, nén, giảm số request. Ở tầng Transport (và TLS ngay phía trên): tái sử dụng kết nối, bật TLS session resumption, chuyển sang HTTP/3. Ở tầng Internet: đặt server hoặc CDN gần người dùng để giảm RTT. Nếu 300&nbsp;ms nằm ở handshake mà bạn đi tối ưu query database thì hệ thống sẽ không nhanh lên. Hãy đo trước, rồi mới tối ưu.</p>
           </div>
         </div>
 
-        <h3>Bảng so sánh giao thức tầng transport</h3>
+        <h3>TCP, UDP và QUIC: ba cách gửi dữ liệu</h3>
+        <p>Tầng Transport có hai lựa chọn kinh điển, cùng một lựa chọn mới hơn:</p>
+        <ul class="list-bullet">
+          <li><strong>TCP</strong> giống <em>gửi thư bảo đảm</em>. Hai bên bắt tay trước khi gửi, gói nào bị mất thì tự gửi lại, và dữ liệu luôn tới đúng thứ tự. Đổi lại, nó chậm hơn.</li>
+          <li><strong>UDP</strong> giống <em>gửi bưu thiếp</em>: viết xong là gửi luôn, không bắt tay, mất thì thôi. Nghe có vẻ tệ, nhưng khi gọi video, một khung hình tới trễ 1 giây thì đã vô dụng. Thà bỏ qua nó để hình ảnh tiếp tục chạy còn hơn đứng hình chờ gửi lại.</li>
+          <li><strong>QUIC</strong> chạy bên trên UDP nhưng tự làm phần "đảm bảo tới nơi" giống TCP, đồng thời gộp bước bắt tay với TLS để tiết kiệm 1 RTT. HTTP/3 chạy trên QUIC.</li>
+        </ul>
+
+        <p>Một khái niệm bạn sẽ gặp lại nhiều lần là <span class="kw-r">head-of-line blocking</span> (tắc ở đầu hàng). Hãy hình dung một hàng chờ thanh toán: người đứng đầu tính tiền lâu thì cả hàng phải chờ theo. TCP cũng vậy. Nếu một gói tin bị mất, các gói đến sau dù đã tới nơi vẫn phải chờ gói đó được gửi lại, vì TCP cam kết giao đúng thứ tự. QUIC chia dữ liệu thành nhiều <em>stream</em> độc lập (giống mở nhiều quầy thanh toán), nên mất một gói chỉ làm chậm stream chứa gói đó. Bài 0.2 sẽ cho thấy vấn đề này ảnh hưởng tới HTTP/2 và HTTP/3 ra sao.</p>
+
         <div class="table-wrap">
           <table>
             <thead><tr><th>Tiêu chí</th><th>TCP</th><th>UDP</th><th>QUIC (HTTP/3)</th></tr></thead>
             <tbody>
-              <tr><td>Kết nối</td><td>Có (handshake)</td><td>Không</td><td>Có, gộp vào TLS (1-RTT)</td></tr>
-              <tr><td>Đảm bảo thứ tự</td><td>Có</td><td>Không</td><td>Có, theo stream</td></tr>
-              <tr><td>Head-of-line blocking</td><td>Có</td><td>Không</td><td>Không (đa stream độc lập)</td></tr>
-              <tr><td>Dùng cho</td><td>HTTP/1.1, HTTP/2, DB</td><td>DNS, video, game</td><td>HTTP/3, video hiện đại</td></tr>
-              <tr><td>Phù hợp khi</td><td>Cần tin cậy</td><td>Cần độ trễ cực thấp</td><td>Web hiện đại, mạng không ổn định</td></tr>
+              <tr><td>Chạy trên</td><td>IP</td><td>IP</td><td>UDP</td></tr>
+              <tr><td>Bắt tay trước khi gửi</td><td>Có, 1 RTT (TLS tính thêm riêng)</td><td>Không</td><td>Có, gộp chung với TLS 1.3: 1 RTT (0 RTT nếu từng kết nối)</td></tr>
+              <tr><td>Gói bị mất</td><td>Tự gửi lại</td><td>Mất luôn, ứng dụng tự lo</td><td>Tự gửi lại</td></tr>
+              <tr><td>Đúng thứ tự</td><td>Có</td><td>Không</td><td>Có, trong từng stream</td></tr>
+              <tr><td>Head-of-line blocking</td><td>Có</td><td>Không (vì không chờ gói nào)</td><td>Không, giữa các stream</td></tr>
+              <tr><td>Dùng cho</td><td>Web (HTTP/1.1, HTTP/2), SSH, kết nối database</td><td>DNS, gọi video/thoại, game online</td><td>HTTP/3 (Google, YouTube, Cloudflare...)</td></tr>
+              <tr><td>Chọn khi</td><td>Dữ liệu phải đầy đủ và đúng</td><td>Cần nhanh, chấp nhận mất một ít</td><td>Web trên mạng di động, mạng chập chờn</td></tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Mạng chia tầng để mỗi tầng lo một việc. Thực tế dùng TCP/IP 4 tầng, nhưng gọi tên theo số của OSI (L4, L7).</li>
+              <li>Mỗi lần hai bên hỏi – đáp tốn 1 RTT. Một request HTTPS mới cần khoảng 3 RTT trước khi có dữ liệu, chưa tính DNS.</li>
+              <li>Thường thì mạng, chứ không phải code, chiếm phần lớn độ trễ. Tái sử dụng kết nối và đưa server lại gần người dùng là hai cách hiệu quả nhất.</li>
+              <li>TCP thì tin cậy, UDP thì nhanh, còn QUIC lấy cả hai và tránh được head-of-line blocking.</li>
+            </ul>
+          </div>
         </div>

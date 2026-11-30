@@ -1,31 +1,58 @@
 ---
 title: "Chọn NoSQL đúng loại"
-description: "\"NoSQL\" không phải một thứ — nó là bốn họ CSDL với mô hình dữ liệu hoàn toàn khác nhau."
+description: "\"NoSQL\" không phải một loại database, mà là tên chung cho nhiều họ database với cách lưu dữ liệu khác hẳn nhau. Chọn đúng họ bắt đầu từ việc biết bạn sẽ đọc và ghi dữ liệu như thế nào."
 module: 0
 order: 6
 num: "0.6"
 sectionId: "nosql"
 ---
-<p>"NoSQL" không phải một thứ — nó là bốn họ CSDL với mô hình dữ liệu hoàn toàn khác nhau.</p>
+<p>"NoSQL" không phải một loại database, mà là tên chung cho mọi database <em>không</em> lưu dữ liệu theo kiểu bảng quan hệ như PostgreSQL hay MySQL. Bên dưới cái tên đó là nhiều họ database với cách tổ chức dữ liệu khác hẳn nhau, mỗi họ giỏi một việc. Chọn sai họ thì sau này rất khó sửa, nên bài này giúp bạn phân biệt chúng.</p>
+
+        <h3>SQL và NoSQL khác nhau ở đâu?</h3>
+        <ul class="list-bullet">
+          <li><strong>SQL (database quan hệ)</strong>: dữ liệu nằm trong các bảng có cột cố định (<span class="kw">schema</span>), các bảng nối với nhau bằng <code>JOIN</code>, và có transaction ACID đầy đủ (bài 0.5). Rất linh hoạt khi truy vấn, nhưng chia dữ liệu ra nhiều máy thì khó hơn.</li>
+          <li><strong>NoSQL</strong>: mỗi họ chọn một cách lưu dữ liệu phục vụ tốt một kiểu truy cập nhất định. Nhiều họ được thiết kế từ đầu để <strong>chia dữ liệu ra nhiều máy</strong> (scale out) dễ dàng. Đổi lại, chúng thường hạn chế <code>JOIN</code>, hạn chế transaction, hoặc chấp nhận dữ liệu giữa các máy chưa khớp nhau ngay lập tức (bài 0.7).</li>
+        </ul>
+        <p>Ranh giới này ngày càng mờ: PostgreSQL lưu được JSON như document database, còn MongoDB đã có transaction. Nhưng mỗi hệ thống vẫn có thế mạnh gốc của nó.</p>
+
+        <h3>Mỗi họ lưu dữ liệu ra sao?</h3>
+        <p>Cùng là dữ liệu của một người dùng, mỗi họ lưu theo một hình dạng khác nhau:</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Minh hoạ — cùng dữ liệu, bốn cách lưu</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com"># Key-Value: một khoá → một giá trị. Chỉ tìm được theo đúng khoá.</span>&#10;<span class="c-str">"session:9f2a"</span>  →  &#123;user_id: <span class="c-num">42</span>, expires: <span class="c-str">"2026-12-01"</span>&#125;&#10;&#10;<span class="c-com"># Document: cả "hồ sơ" lồng nhau nằm trong một document JSON.</span>&#10;&#123; <span class="c-str">"_id"</span>: <span class="c-num">42</span>, <span class="c-str">"name"</span>: <span class="c-str">"An"</span>,&#10;  <span class="c-str">"addresses"</span>: [ &#123; <span class="c-str">"city"</span>: <span class="c-str">"Hà Nội"</span> &#125;, &#123; <span class="c-str">"city"</span>: <span class="c-str">"Đà Nẵng"</span> &#125; ] &#125;&#10;&#10;<span class="c-com"># Wide-column: dữ liệu gom theo partition key, trong mỗi partition sắp theo cột khác.</span>&#10;user_id=<span class="c-num">42</span>  →  (<span class="c-str">2026-11-30 09:00</span>, order <span class="c-num">1001</span>, <span class="c-num">250000</span>)&#10;               (<span class="c-str">2026-11-29 20:15</span>, order <span class="c-num">0998</span>, <span class="c-num">90000</span>)&#10;&#10;<span class="c-com"># Graph: các nút (người, sản phẩm...) nối với nhau bằng cạnh (quan hệ).</span>&#10;(An) -[FOLLOWS]-&gt; (Bình) -[FOLLOWS]-&gt; (Chi)</code></pre>
+        </div>
 
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Loại</th><th>Ví dụ</th><th>Phù hợp</th><th>Không phù hợp</th></tr></thead>
+            <thead><tr><th>Họ</th><th>Ví dụ</th><th>Phù hợp</th><th>Không phù hợp</th></tr></thead>
             <tbody>
-              <tr><td>Key-Value</td><td>Redis, DynamoDB, etcd</td><td>Session, cache, counter, config</td><td>Truy vấn theo nhiều tiêu chí</td></tr>
-              <tr><td>Document</td><td>MongoDB, Couchbase</td><td>Dữ liệu lồng nhau, schema linh hoạt</td><td>Join phức tạp, transaction đa document lớn</td></tr>
-              <tr><td>Wide-column</td><td>Cassandra, ScyllaDB, HBase</td><td>Ghi cực nhiều, time-series, multi-DC</td><td>Truy vấn ad-hoc, aggregate phức tạp</td></tr>
-              <tr><td>Graph</td><td>Neo4j, Neptune</td><td>Quan hệ nhiều bậc (social, fraud)</td><td>Dữ liệu dạng bảng đơn giản</td></tr>
-              <tr><td>Search</td><td>Elasticsearch, OpenSearch</td><td>Full-text, facet, log analytics</td><td>Source of truth, transaction</td></tr>
-              <tr><td>Time-series</td><td>InfluxDB, TimescaleDB</td><td>Metrics, IoT, monitoring</td><td>Quan hệ thực thể phức tạp</td></tr>
+              <tr><td>Key-Value</td><td>Redis, DynamoDB, etcd</td><td>Tra cứu rất nhanh theo một khoá: session, cache, bộ đếm, cấu hình</td><td>Tìm theo nhiều tiêu chí khác nhau ("đơn hàng trên 1 triệu ở Hà Nội")</td></tr>
+              <tr><td>Document</td><td>MongoDB, Couchbase</td><td>Dữ liệu lồng nhau, thường đọc cả cụm (hồ sơ người dùng, sản phẩm có nhiều thuộc tính khác nhau)</td><td>Dữ liệu liên kết chéo nhiều, cần <code>JOIN</code> phức tạp</td></tr>
+              <tr><td>Wide-column</td><td>Cassandra, ScyllaDB, HBase</td><td>Lượng ghi cực lớn, dữ liệu theo thời gian, chạy trên nhiều data center</td><td>Truy vấn tuỳ ý chưa tính trước, phép tính tổng hợp phức tạp</td></tr>
+              <tr><td>Graph</td><td>Neo4j, Amazon Neptune</td><td>Quan hệ nhiều bậc: "bạn của bạn", gợi ý kết bạn, phát hiện gian lận</td><td>Dữ liệu dạng bảng đơn giản</td></tr>
+              <tr><td>Search</td><td>Elasticsearch, OpenSearch</td><td>Tìm kiếm văn bản, lọc theo nhiều thuộc tính, phân tích log</td><td>Làm nơi lưu dữ liệu gốc, cần transaction</td></tr>
+              <tr><td>Time-series</td><td>InfluxDB, TimescaleDB (chạy trên PostgreSQL)</td><td>Số liệu đo theo thời gian: metrics, IoT, giám sát hệ thống</td><td>Quan hệ phức tạp giữa các thực thể</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Bốn họ đầu là bốn họ NoSQL kinh điển. Search và time-series là hai loại chuyên dụng thường đi kèm, và thường chạy <em>bên cạnh</em> một database chính chứ không thay thế nó. Ví dụ dữ liệu gốc nằm trong PostgreSQL, rồi được đồng bộ sang Elasticsearch để tìm kiếm. Bài 3.1 sẽ mở rộng bức tranh này thành bản đồ chọn storage đầy đủ.</p>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Nguyên tắc chọn</div>
-            <p>Bắt đầu bằng <strong>access pattern</strong>, không phải bằng công nghệ. Viết ra 5–10 truy vấn quan trọng nhất, đo tỉ lệ read/write, rồi mới chọn. "Dùng NoSQL cho scale" là câu trả lời sai nếu bạn chỉ cần đọc theo ID — Postgres với index cũng làm được.</p>
+            <p>Bắt đầu từ <span class="kw">access pattern</span> (cách ứng dụng đọc và ghi dữ liệu), không phải từ công nghệ. Hãy viết ra 5–10 truy vấn quan trọng nhất (ví dụ "lấy 20 đơn hàng mới nhất của một user"), ước lượng tỉ lệ đọc/ghi, rồi mới chọn. Câu "dùng NoSQL cho dễ scale" là câu trả lời sai nếu bạn chỉ cần đọc theo ID với vài nghìn request mỗi giây: PostgreSQL có index thừa sức làm việc đó.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>NoSQL là nhiều họ database khác nhau: key-value, document, wide-column, graph, cùng hai loại chuyên dụng là search và time-series.</li>
+              <li>NoSQL thường dễ chia ra nhiều máy hơn, đổi lại hạn chế <code>JOIN</code>, transaction hoặc độ nhất quán.</li>
+              <li>Chọn database theo access pattern. Nếu chưa có lý do rõ ràng, một database quan hệ như PostgreSQL thường là điểm khởi đầu an toàn.</li>
+            </ul>
           </div>
         </div>

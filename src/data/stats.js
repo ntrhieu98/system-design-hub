@@ -8,7 +8,7 @@
 export const SITE_STATS = {
   "modules": 8,
   "topics": 66,
-  "diagrams": 51,
+  "diagrams": 52,
   "keywords": 115,
   "quizzes": 45,
   "adrs": 6,

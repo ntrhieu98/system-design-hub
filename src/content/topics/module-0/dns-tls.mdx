@@ -1,58 +1,146 @@
 ---
-title: "DNS, CDN và TLS — ba lớp giảm độ trễ"
-description: "DNS là hệ thống phân tán có thứ bậc. Một lookup đi qua: browser cache → OS cache → recursive resolver (8.8.8.8, 1.1.1.1) → root server → TLD server → authoritative nameserver."
+title: "DNS, CDN và TLS"
+description: "DNS giúp tìm ra địa chỉ server, CDN đưa nội dung lại gần người dùng, TLS bảo vệ dữ liệu trên đường đi. Cả ba đều nằm trên đường đi của mọi request HTTPS và ảnh hưởng trực tiếp tới độ trễ."
 module: 0
 order: 3
 num: "0.3"
 sectionId: "dns-tls"
 ---
-<h3>DNS: bản đồ của Internet</h3>
-        <p>DNS là hệ thống phân tán có thứ bậc. Một lookup đi qua: browser cache → OS cache → <span class="kw">recursive resolver</span> (8.8.8.8, 1.1.1.1) → root server → TLD server → authoritative nameserver.</p>
+<p>Ở bài 0.1, bạn đã thấy một request HTTPS phải qua DNS lookup và TLS handshake trước khi gửi được dữ liệu. Bài này đi sâu hơn vào ba thành phần: <strong>DNS</strong> tìm ra địa chỉ server, <strong>CDN</strong> đưa nội dung lại gần người dùng, và <strong>TLS</strong> bảo vệ dữ liệu trên đường đi. Cả ba ảnh hưởng trực tiếp tới việc trang web của bạn nhanh hay chậm.</p>
+
+        <h3>DNS: danh bạ của Internet</h3>
+        <p>Máy tính tìm nhau bằng địa chỉ IP như <code>93.184.215.14</code>, nhưng con người nhớ tên như <code>example.com</code>. <span class="kw">DNS</span> (Domain Name System) là hệ thống phân giải tên miền thành địa chỉ IP, giống như tra danh bạ để lấy số điện thoại từ tên một người.</p>
+        <p>Không có một máy chủ nào chứa toàn bộ danh bạ của thế giới. DNS được chia thành nhiều cấp, mỗi cấp chỉ biết cấp ngay bên dưới nó. Khi tra lần đầu, quá trình diễn ra như sau:</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 700 220" role="img" aria-label="Luồng phân giải DNS từ client đến authoritative nameserver">
-            <defs><marker id="m0b" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#505a68"/></marker></defs>
-            <g font-size="11" font-weight="700">
-              <rect x="20" y="80" width="96" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-              <text x="68" y="104" text-anchor="middle" fill="#151515">Browser</text>
-              <text x="68" y="120" text-anchor="middle" fill="#505a68" font-size="9">cache → OS</text>
+          <svg viewBox="0 0 720 320" role="img" aria-label="Luồng phân giải DNS: trình duyệt hỏi resolver, resolver lần lượt hỏi root, TLD và authoritative server rồi trả IP, trình duyệt kết nối tới web server">
+            <defs>
+              <marker id="m0b" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto-start-reverse">
+                <polygon points="0 0, 10 4, 0 8" fill="#505a68"/>
+              </marker>
+            </defs>
+            <g font-weight="700" text-anchor="middle">
+              <rect x="20" y="110" width="120" height="60" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+              <text x="80" y="136" font-size="12" fill="#151515">Trình duyệt</text>
+              <text x="80" y="154" font-size="10" font-weight="600" fill="#505a68">xem cache trước</text>
 
-              <rect x="150" y="80" width="110" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-              <text x="205" y="104" text-anchor="middle" fill="#151515">Resolver</text>
-              <text x="205" y="120" text-anchor="middle" fill="#505a68" font-size="9">recursive</text>
+              <rect x="210" y="110" width="140" height="60" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+              <text x="280" y="136" font-size="12" fill="#151515">Resolver</text>
+              <text x="280" y="154" font-size="10" font-weight="600" fill="#505a68">8.8.8.8, 1.1.1.1, nhà mạng</text>
 
-              <rect x="296" y="14" width="110" height="48" rx="8" fill="#f8fafc" stroke="#151515" stroke-width="2"/>
-              <text x="351" y="44" text-anchor="middle" fill="#151515">Root (.)</text>
+              <rect x="470" y="20" width="230" height="50" rx="8" fill="#f8fafc" stroke="#151515" stroke-width="2"/>
+              <text x="585" y="41" font-size="12" fill="#151515">Root server (.)</text>
+              <text x="585" y="59" font-size="10" font-weight="600" fill="#505a68">"Hỏi server của .com nhé"</text>
 
-              <rect x="296" y="80" width="110" height="48" rx="8" fill="#f8fafc" stroke="#151515" stroke-width="2"/>
-              <text x="351" y="110" text-anchor="middle" fill="#151515">TLD (.com)</text>
+              <rect x="470" y="115" width="230" height="50" rx="8" fill="#f8fafc" stroke="#151515" stroke-width="2"/>
+              <text x="585" y="136" font-size="12" fill="#151515">TLD server (.com)</text>
+              <text x="585" y="154" font-size="10" font-weight="600" fill="#505a68">"Hỏi ns1.example.com nhé"</text>
 
-              <rect x="296" y="146" width="110" height="48" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-              <text x="351" y="176" text-anchor="middle" fill="#151515">Authoritative</text>
+              <rect x="470" y="210" width="230" height="50" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="585" y="231" font-size="12" fill="#151515">Authoritative server</text>
+              <text x="585" y="249" font-size="10" font-weight="600" fill="#505a68">"IP là 93.184.215.14"</text>
 
-              <rect x="452" y="80" width="96" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-              <text x="500" y="112" text-anchor="middle" fill="#151515">Origin</text>
+              <rect x="210" y="250" width="140" height="50" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+              <text x="280" y="271" font-size="12" fill="#151515">Web server</text>
+              <text x="280" y="289" font-size="10" font-weight="600" fill="#505a68">93.184.215.14</text>
             </g>
-            <line x1="118" y1="108" x2="144" y2="108" stroke="#505a68" stroke-width="2" marker-end="url(#m0b)"/>
-            <line x1="262" y1="96" x2="290" y2="52" stroke="#505a68" stroke-width="1.6" marker-end="url(#m0b)"/>
-            <line x1="262" y1="108" x2="290" y2="108" stroke="#505a68" stroke-width="1.6" marker-end="url(#m0b)"/>
-            <line x1="262" y1="120" x2="290" y2="164" stroke="#505a68" stroke-width="1.6" marker-end="url(#m0b)"/>
-            <line x1="408" y1="108" x2="446" y2="108" stroke="#505a68" stroke-width="2" marker-end="url(#m0b)"/>
-            <text x="500" y="152" text-anchor="middle" font-size="10" font-weight="600" fill="#505a68">trả IP cuối cùng</text>
+
+            <line x1="142" y1="130" x2="206" y2="130" stroke="#505a68" stroke-width="2" marker-end="url(#m0b)"/>
+            <line x1="208" y1="152" x2="144" y2="152" stroke="#505a68" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#m0b)"/>
+            <line x1="354" y1="124" x2="466" y2="52" stroke="#505a68" stroke-width="2" marker-start="url(#m0b)" marker-end="url(#m0b)"/>
+            <line x1="354" y1="140" x2="466" y2="140" stroke="#505a68" stroke-width="2" marker-start="url(#m0b)" marker-end="url(#m0b)"/>
+            <line x1="354" y1="156" x2="466" y2="228" stroke="#505a68" stroke-width="2" marker-start="url(#m0b)" marker-end="url(#m0b)"/>
+            <polyline points="80,172 80,275 204,275" fill="none" stroke="#151515" stroke-width="2" marker-end="url(#m0b)"/>
+
+            <g font-size="10" font-weight="800" text-anchor="middle">
+              <circle cx="174" cy="118" r="9" fill="#151515"/><text x="174" y="122" fill="#ffffff">1</text>
+              <circle cx="410" cy="78" r="9" fill="#151515"/><text x="410" y="82" fill="#ffffff">2</text>
+              <circle cx="410" cy="128" r="9" fill="#151515"/><text x="410" y="132" fill="#ffffff">3</text>
+              <circle cx="410" cy="202" r="9" fill="#151515"/><text x="410" y="206" fill="#ffffff">4</text>
+              <circle cx="174" cy="166" r="9" fill="#151515"/><text x="174" y="170" fill="#ffffff">5</text>
+              <circle cx="80" cy="222" r="9" fill="#151515"/><text x="80" y="226" fill="#ffffff">6</text>
+            </g>
           </svg>
-          <div class="diagram-cap">Hình 0.2 — Phân giải DNS đệ quy. Resolver cache theo TTL nên phần lớn lookup không đi hết chuỗi.</div>
+          <div class="diagram-cap">Hình 0.3 — Tra DNS lần đầu (cache miss). Bước 2–4 chỉ xảy ra khi resolver chưa có kết quả trong cache. Những lần sau, resolver trả lời ngay cho tới khi bản ghi hết hạn (TTL).</div>
         </div>
 
-        <h3>CDN: cache ở gần người dùng</h3>
-        <p><span class="kw">CDN</span> đặt máy chủ tại nhiều PoP (point of presence). Người dùng được anycast/DNS route tới PoP gần nhất. Lợi ích: giảm RTT, giảm tải origin, chống DDoS ở biên.</p>
+        <ol class="list-num">
+          <li>Trình duyệt xem trong cache của nó, rồi cache của hệ điều hành. Nếu không có, nó hỏi <span class="kw">recursive resolver</span>, thường là server DNS của nhà mạng hoặc dịch vụ công cộng như <code>8.8.8.8</code> (Google), <code>1.1.1.1</code> (Cloudflare).</li>
+          <li>Resolver hỏi <strong>root server</strong>. Root không biết IP của <code>example.com</code>, nhưng biết server nào quản lý đuôi <code>.com</code>.</li>
+          <li>Resolver hỏi <strong>TLD server</strong> (Top-Level Domain, server quản lý đuôi <code>.com</code>). TLD server trả về tên server đang giữ bản ghi của <code>example.com</code>.</li>
+          <li>Resolver hỏi <strong>authoritative server</strong>, nơi chủ domain khai báo bản ghi. Server này trả về IP thật.</li>
+          <li>Resolver trả IP cho trình duyệt và lưu lại vào cache.</li>
+          <li>Trình duyệt dùng IP đó để kết nối tới web server (TCP, TLS, HTTP như bài 0.1).</li>
+        </ol>
+
+        <p>Mỗi bản ghi DNS có một <span class="kw">TTL</span> (Time To Live): số giây mà resolver được phép giữ kết quả trong cache. Nhờ cache, phần lớn lượt tra DNS chỉ tốn vài mili giây thay vì đi hết bước 2–4.</p>
+
+        <p>Các loại bản ghi DNS bạn sẽ gặp nhiều nhất:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Bản ghi</th><th>Ý nghĩa</th><th>Ví dụ</th></tr></thead>
+            <tbody>
+              <tr><td><code>A</code></td><td>Tên miền → địa chỉ IPv4</td><td><code>example.com → 93.184.215.14</code></td></tr>
+              <tr><td><code>AAAA</code></td><td>Tên miền → địa chỉ IPv6</td><td><code>example.com → 2001:db8::1</code></td></tr>
+              <tr><td><code>CNAME</code></td><td>Tên miền → một tên miền khác (bí danh)</td><td><code>static.example.com → abc.cdn-provider.net</code>, cách thường dùng để trỏ domain vào CDN</td></tr>
+              <tr><td><code>NS</code></td><td>Server nào giữ bản ghi của domain này</td><td><code>example.com → ns1.example.com</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Bash — tự tra DNS bằng dig</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>dig example.com +noall +answer&#10;&#10;<span class="c-out">example.com.   3600   IN   A   93.184.215.14</span>&#10;&#10;<span class="c-com"># Các cột: tên miền, TTL (3600 giây = 1 giờ), lớp (IN = Internet), loại bản ghi, giá trị.</span>&#10;<span class="c-com"># Kết quả trên chỉ mang tính minh hoạ. Thêm +trace để xem đủ các bước root → TLD → authoritative.</span></code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <div class="callout-ico">!</div>
+          <div class="callout-body">
+            <div class="callout-title">TTL dài hay ngắn là một trade-off</div>
+            <p>TTL dài (ví dụ 1 ngày) giúp ít phải tra lại, nhưng khi bạn chuyển server sang IP mới, một số người dùng vẫn vào server cũ cho tới khi cache của họ hết hạn, tức là tới 1 ngày. Vì vậy trước khi chuyển server, hãy hạ TTL xuống khoảng 60 giây vài ngày trước đó, chuyển xong mới tăng lại. TTL ngắn cũng là điều kiện để dùng DNS cho <strong>failover</strong>, tức là trỏ sang server dự phòng khi server chính chết.</p>
+          </div>
+        </div>
+
+        <h3>CDN: đưa nội dung lại gần người dùng</h3>
+        <p>Nếu server của bạn đặt ở Mỹ, người dùng ở Việt Nam phải chịu RTT khoảng 200&nbsp;ms cho mỗi lần hỏi – đáp. Không có cách nào làm tín hiệu chạy nhanh hơn, nên cách duy nhất là <strong>rút ngắn quãng đường</strong>. <span class="kw">CDN</span> (Content Delivery Network) là mạng lưới máy chủ đặt ở hàng trăm địa điểm trên thế giới, gọi là <span class="kw">PoP</span> (Point of Presence). Mỗi PoP giữ bản sao nội dung của bạn, còn server gốc của bạn được gọi là <strong>origin</strong>.</p>
         <ul class="list-bullet">
-          <li><strong>Pull CDN</strong> — PoP tự fetch từ origin khi miss. Phù hợp nội dung lớn, thay đổi thường xuyên.</li>
-          <li><strong>Push CDN</strong> — đẩy nội dung lên CDN trước. Phù hợp nội dung ít đổi, cần hit rate cao ngay.</li>
-          <li><strong>Cache invalidation</strong> — dùng versioned URL (<code>/app.3f8a.js</code>) thay vì purge.</li>
+          <li><strong>Tìm PoP gần nhất:</strong> CDN dùng DNS để trả về IP của PoP gần người dùng, hoặc dùng <em>anycast</em> (nhiều PoP dùng chung một IP, và mạng Internet tự đưa gói tin tới PoP gần nhất).</li>
+          <li><strong>Cache hit và cache miss:</strong> nếu PoP đã có file (hit), nó trả ngay. Nếu chưa có (miss), PoP lấy file từ origin, trả cho người dùng và giữ lại cho những người sau.</li>
+          <li><strong>Lợi ích:</strong> người dùng nhận dữ liệu nhanh hơn vì RTT tới PoP chỉ vài ms đến vài chục ms. Origin nhận ít request hơn hẳn. Các đợt tấn công DDoS bị PoP chặn lại trước khi tới origin.</li>
+          <li><strong>Cả nội dung động cũng nhanh hơn:</strong> với API không cache được, trình duyệt vẫn chỉ cần bắt tay TCP và TLS với PoP ở gần, còn PoP giữ sẵn kết nối tới origin. Các bước handshake tốn nhiều RTT ở bài 0.1 giờ diễn ra trên quãng đường ngắn.</li>
+          <li><strong>Pull CDN và push CDN:</strong> với pull CDN (phổ biến nhất), PoP tự lấy file từ origin khi bị miss. Với push CDN, bạn chủ động tải nội dung lên CDN trước, phù hợp file lớn ít thay đổi như video hay bộ cài đặt.</li>
+          <li><strong>Cập nhật file đã cache:</strong> thay vì xoá cache trên hàng trăm PoP, hãy đặt phiên bản vào tên file, ví dụ <code>/app.3f8a.js</code>. Khi nội dung đổi, tên file đổi thành <code>/app.9b2c.js</code>, nên CDN coi đó là file mới hoàn toàn.</li>
+        </ul>
+        <p>Bài 2.6 sẽ đi sâu vào cách cấu hình CDN, header <code>Cache-Control</code> và chi phí.</p>
+
+        <h3>TLS: bảo vệ dữ liệu trên đường đi</h3>
+        <p>Dữ liệu từ máy bạn tới server đi qua router nhà bạn, nhà mạng, và nhiều thiết bị trung gian khác. Không có bảo vệ, bất kỳ ai ở giữa đều đọc được mật khẩu bạn gửi. <span class="kw">TLS</span> (Transport Layer Security) là thứ biến HTTP thành HTTPS. Nó đảm bảo ba điều:</p>
+        <ul class="list-bullet">
+          <li><strong>Mã hoá:</strong> người ở giữa chỉ thấy dữ liệu vô nghĩa.</li>
+          <li><strong>Xác thực:</strong> bạn đang nói chuyện với đúng <code>bank.com</code>, không phải kẻ giả mạo. Server chứng minh danh tính bằng <span class="kw">chứng chỉ</span> (certificate) do một tổ chức uy tín, gọi là CA (Certificate Authority), ký xác nhận. Giống như căn cước công dân do cơ quan nhà nước cấp, trình duyệt tin chứng chỉ vì nó tin CA đã ký.</li>
+          <li><strong>Toàn vẹn:</strong> nếu ai đó sửa dữ liệu giữa đường, bên nhận sẽ phát hiện ra.</li>
+        </ul>
+        <p>Trong lúc bắt tay (handshake), hai bên dùng mã hoá bất đối xứng (an toàn nhưng chậm) để thống nhất một khoá bí mật chung. Sau đó, toàn bộ dữ liệu được mã hoá bằng khoá chung này theo kiểu đối xứng, nhanh hơn nhiều.</p>
+
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">TLS 1.3 handshake — 1 RTT</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code>Client                                         Server&#10;  | ---- ClientHello (khoá tạm của client) ------&gt; |&#10;  | &lt;--- ServerHello (khoá tạm của server)          |&#10;  |      + chứng chỉ + Finished ------------------ |&#10;  | ---- Finished + HTTP request (đã mã hoá) -----&gt; |&#10;  | &lt;--- HTTP response (đã mã hoá) --------------- |&#10;&#10;<span class="c-com"># Client gửi được request sau đúng 1 RTT.</span>&#10;<span class="c-com"># TLS 1.2 cần 2 RTT vì phải trao đổi khoá ở một lượt riêng;</span>&#10;<span class="c-com"># TLS 1.3 gửi kèm khoá ngay trong lời chào (Hello) đầu tiên.</span></code></pre>
+        </div>
+
+        <ul class="list-bullet">
+          <li><strong>Session resumption và 0-RTT:</strong> nếu client từng kết nối tới server, nó có thể gửi request ngay trong gói tin đầu tiên (0 RTT). Đổi lại, kẻ tấn công có thể chép gói tin này và gửi lại (replay attack). Vì vậy chỉ nên cho phép 0-RTT với các request an toàn khi bị lặp lại, như <code>GET</code>; không dùng cho thanh toán hay tạo đơn hàng. Bài 4.6 (Idempotency) sẽ bàn kỹ về request "lặp lại vẫn an toàn".</li>
+          <li><strong>TLS termination:</strong> trong hệ thống thật, TLS thường được giải mã ở CDN hoặc load balancer, gọi là "terminate TLS". Bên trong data center, request có thể đi tiếp bằng HTTP thường, hoặc được mã hoá lại nếu yêu cầu bảo mật cao. Nhờ vậy app server không phải tốn CPU cho mã hoá, và chứng chỉ chỉ cần quản lý ở một nơi.</li>
         </ul>
 
-        <h3>TLS handshake</h3>
-        <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">TLS 1.3</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com"># 1 RTT (0-RTT nếu session resumption)</span>&#10;Client                                Server&#10;  | ---- ClientHello (key_share) -------> |&#10;  | &lt;--- ServerHello (key_share, cert) -- |&#10;  | ---- Finished ----------------------> |&#10;  | &lt;--- Finished ----------------------- |&#10;  | ===== encrypted application data ==== |&#10;&#10;<span class="c-com"># TLS 1.2 cần 2 RTT, TLS 1.3 gộp key exchange vào hello</span></code></pre>
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>DNS đổi tên miền thành IP qua nhiều cấp (resolver → root → TLD → authoritative), và kết quả được cache theo TTL.</li>
+              <li>Hạ TTL trước khi chuyển server, nếu không người dùng có thể vào nhầm server cũ khá lâu.</li>
+              <li>CDN giảm độ trễ bằng cách rút ngắn quãng đường: phục vụ file từ PoP gần người dùng, và bắt tay TCP/TLS ở gần.</li>
+              <li>TLS bảo đảm mã hoá, xác thực và toàn vẹn. TLS 1.3 tốn 1 RTT; 0-RTT nhanh hơn nhưng chỉ an toàn cho request lặp lại được.</li>
+            </ul>
+          </div>
         </div>

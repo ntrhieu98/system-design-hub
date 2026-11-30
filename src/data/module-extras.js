@@ -57,7 +57,7 @@ export const MODULE_EXTRAS = {
     ],
     "quiz": [
       {
-        "q": "Một service có P99 latency 2 giây nhưng average chỉ 80 ms. Nguyên nhân khả dĩ và cách xử lý?",
+        "q": "Một service có P99 latency 2 giây nhưng average chỉ 80 ms. Nguyên nhân và cách xử lý?",
         "a": "Average thấp + P99 cao là dấu hiệu tail latency do queueing hoặc GC pause. Nguyên nhân thường gặp: (1) request rơi vào thời điểm thread pool/connection pool đầy, phải xếp hàng; (2) stop-the-world GC; (3) một dependency chậm chỉ với một số key (hot shard); (4) retry storm. Cách xử lý: dùng hedged request (gửi sang replica thứ 2 nếu quá chậm), tách pool theo dependency, tránh head-of-line blocking bằng bulkhead, và giới hạn retry bằng token bucket."
       },
       {

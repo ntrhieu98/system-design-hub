@@ -1,44 +1,81 @@
 ---
 title: "Cơ sở dữ liệu: ACID, transaction và index"
-description: "Không có index, tìm 1 dòng trong 10 triệu dòng là full table scan — O(n). B+ tree giảm còn O(log n) ≈ 24 lần so sánh, và mỗi node là một page 16 KB nên đọc từ đĩa chỉ 3–4 lần."
+description: "Transaction và ACID giữ cho dữ liệu đúng khi nhiều người cùng ghi hoặc khi server mất điện. Index giúp tìm 1 dòng trong 10 triệu dòng chỉ với vài lần đọc đĩa thay vì quét toàn bộ bảng."
 module: 0
 order: 5
 num: "0.5"
 sectionId: "db"
 ---
-<h3>ACID — bốn đảm bảo</h3>
+<p>Hầu hết hệ thống đều lưu dữ liệu quan trọng trong một cơ sở dữ liệu quan hệ như PostgreSQL hay MySQL. Bài này trả lời hai câu hỏi: làm sao để dữ liệu luôn <strong>đúng</strong> khi nhiều người cùng ghi một lúc, hoặc khi server mất điện giữa chừng (transaction và ACID)? Và làm sao để <strong>đọc nhanh</strong> khi bảng có hàng chục triệu dòng (index)?</p>
+
+        <h3>Transaction: nhiều thao tác, một kết quả</h3>
+        <p>Chuyển 100.000đ từ tài khoản A sang B cần hai thao tác: trừ tiền A và cộng tiền B. Nếu server sập ngay sau thao tác thứ nhất, A mất tiền mà B không nhận được. <span class="kw">Transaction</span> gom nhiều thao tác thành một khối: hoặc tất cả cùng thành công, hoặc không thao tác nào có hiệu lực.</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">SQL — chuyển tiền trong một transaction</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-key">BEGIN</span>;&#10;<span class="c-key">UPDATE</span> accounts <span class="c-key">SET</span> balance = balance - <span class="c-num">100000</span> <span class="c-key">WHERE</span> id = <span class="c-str">'A'</span>;&#10;<span class="c-key">UPDATE</span> accounts <span class="c-key">SET</span> balance = balance + <span class="c-num">100000</span> <span class="c-key">WHERE</span> id = <span class="c-str">'B'</span>;&#10;<span class="c-key">COMMIT</span>;   <span class="c-com">-- xác nhận cả hai; nếu có lỗi thì ROLLBACK để huỷ cả hai</span></code></pre>
+        </div>
+
+        <h3>ACID: bốn đảm bảo của transaction</h3>
         <ul class="list-bullet">
-          <li><span class="kw">Atomicity</span> — transaction hoặc xong hết hoặc không gì cả (rollback).</li>
-          <li><span class="kw">Consistency</span> — dữ liệu luôn <strong>không</strong> vi phạm constraint nào: khoá ngoại còn trỏ đúng, CHECK đúng, tổng tiền hai vế khớp (khác "C" trong CAP!).</li>
-          <li><span class="kw">Isolation</span> — transaction đồng thời không thấy dữ liệu trung gian của nhau.</li>
-          <li><span class="kw">Durability</span> — commit rồi thì mất điện vẫn còn (WAL + fsync).</li>
+          <li><span class="kw">Atomicity</span> (nguyên tử): cả hai lệnh <code>UPDATE</code> cùng thành công, hoặc cùng bị huỷ (<em>rollback</em>). Không bao giờ có chuyện A bị trừ mà B không được cộng.</li>
+          <li><span class="kw">Consistency</span> (nhất quán): sau transaction, dữ liệu vẫn thoả mọi ràng buộc (constraint) đã khai báo. Ví dụ có ràng buộc <code>CHECK (balance &gt;= 0)</code> thì khi A không đủ tiền, transaction bị từ chối. Lưu ý: chữ "C" này khác hoàn toàn chữ "C" trong định lý CAP ở bài 0.7.</li>
+          <li><span class="kw">Isolation</span> (cô lập): khi nhiều transaction chạy cùng lúc, mỗi cái không nhìn thấy trạng thái dở dang của cái khác. Người đang xem số dư sẽ không thấy lúc "A đã bị trừ nhưng B chưa được cộng".</li>
+          <li><span class="kw">Durability</span> (bền vững): đã <code>COMMIT</code> thì mất điện cũng không mất. Database ghi thay đổi vào <span class="kw">WAL</span> (Write-Ahead Log, nhật ký ghi trước) và ép xuống đĩa trước khi báo commit thành công. Khi khởi động lại, nó đọc nhật ký để khôi phục.</li>
         </ul>
 
         <h3>Bốn mức isolation</h3>
+        <p>Cô lập hoàn toàn thì an toàn nhất, nhưng các transaction sẽ phải chờ nhau nhiều hơn, nên hệ thống chậm đi. Vì vậy database cho bạn chọn mức cô lập, đổi một chút độ an toàn lấy tốc độ. Mỗi mức cho phép hoặc ngăn chặn ba loại lỗi đọc sau:</p>
+        <ul class="list-bullet">
+          <li><span class="kw-r">Dirty read</span>: đọc phải dữ liệu mà transaction khác <em>chưa commit</em>. Nếu transaction đó rollback, bạn đã dùng một giá trị chưa từng thực sự tồn tại.</li>
+          <li><span class="kw-r">Non-repeatable read</span>: trong cùng một transaction, đọc cùng một dòng hai lần lại ra hai giá trị khác nhau, vì giữa hai lần đọc có transaction khác sửa dòng đó và commit.</li>
+          <li><span class="kw-r">Phantom read</span>: chạy cùng một truy vấn hai lần (ví dụ "đếm đơn hàng hôm nay") nhưng lần sau xuất hiện thêm dòng mới, vì transaction khác vừa thêm vào.</li>
+        </ul>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Level</th><th>Dirty read</th><th>Non-repeatable</th><th>Phantom</th><th>Dùng khi</th></tr></thead>
+            <thead><tr><th>Mức</th><th>Dirty read</th><th>Non-repeatable read</th><th>Phantom read</th><th>Ghi chú</th></tr></thead>
             <tbody>
-              <tr><td>Read Uncommitted</td><td>Có thể</td><td>Có thể</td><td>Có thể</td><td>Gần như không dùng</td></tr>
-              <tr><td>Read Committed</td><td>Không</td><td>Có thể</td><td>Có thể</td><td>Mặc định Postgres</td></tr>
-              <tr><td>Repeatable Read</td><td>Không</td><td>Không</td><td>Có thể</td><td>Mặc định MySQL InnoDB</td></tr>
-              <tr><td>Serializable</td><td>Không</td><td>Không</td><td>Không</td><td>Cần đúng tuyệt đối (giao dịch tiền)</td></tr>
+              <tr><td>Read Uncommitted</td><td>Có thể</td><td>Có thể</td><td>Có thể</td><td>Gần như không ai dùng</td></tr>
+              <tr><td>Read Committed</td><td>Không</td><td>Có thể</td><td>Có thể</td><td>Mặc định của PostgreSQL, Oracle, SQL Server</td></tr>
+              <tr><td>Repeatable Read</td><td>Không</td><td>Không</td><td>Có thể</td><td>Mặc định của MySQL (InnoDB)</td></tr>
+              <tr><td>Serializable</td><td>Không</td><td>Không</td><td>Không</td><td>An toàn nhất nhưng chậm nhất; ứng dụng phải sẵn sàng thử lại khi transaction bị huỷ do xung đột</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Bảng trên theo chuẩn SQL. Thực tế mỗi database làm chặt hơn chuẩn một chút: ví dụ Repeatable Read của PostgreSQL cũng không bị phantom read. Khi cần chắc chắn, hãy đọc tài liệu của đúng database bạn dùng.</p>
 
-        <h3>Index: tại sao nhanh hơn 1000×</h3>
-        <p>Không có index, tìm 1 dòng trong 10 triệu dòng là <span class="kw">full table scan</span> — O(n). B+ tree giảm còn O(log n) ≈ 24 lần so sánh, và mỗi node là một page 16&nbsp;KB nên đọc từ đĩa chỉ 3–4 lần.</p>
+        <h3>Index: tại sao nhanh hơn hàng nghìn lần?</h3>
+        <p>Hãy hình dung tìm một người trong cuốn danh bạ 10 triệu tên. Nếu danh bạ không sắp xếp, bạn phải đọc từng dòng từ đầu tới cuối. Đó là <span class="kw">full table scan</span>: dữ liệu gấp đôi thì thời gian tìm cũng gấp đôi (độ phức tạp O(n)). Nếu danh bạ được sắp theo tên và có mục lục, bạn lật thẳng tới đúng trang. Đó là <span class="kw">index</span>.</p>
+        <p>Hầu hết database dùng cấu trúc <span class="kw">B+ tree</span> cho index: một cây có nhiều nhánh, mỗi nút chứa hàng trăm khoá đã sắp xếp. Với 10 triệu dòng, chỉ cần đi qua 3–4 nút từ gốc xuống lá là tìm thấy (độ phức tạp O(log n): dữ liệu gấp 1.000 lần chỉ thêm khoảng một tầng). Mỗi nút là một <em>page</em> trên đĩa (8&nbsp;KB với PostgreSQL, 16&nbsp;KB với MySQL), nên chỉ tốn 3–4 lần đọc đĩa, và các nút gần gốc thường đã nằm sẵn trong RAM.</p>
 
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">sql</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">-- Không index: quét 10M dòng</span>&#10;SELECT * FROM orders WHERE user_id = 42;&#10;<span class="c-out">-- Seq Scan on orders (cost=0..183421 rows=1) (actual time=812ms)</span>&#10;&#10;<span class="c-com">-- Có index: 3-4 page read</span>&#10;CREATE INDEX idx_orders_user ON orders(user_id);&#10;<span class="c-out">-- Index Scan using idx_orders_user (cost=0..8 rows=1) (actual time=0.04ms)</span>&#10;&#10;<span class="c-com">-- Composite index: thứ tự cột quan trọng</span>&#10;CREATE INDEX idx_user_status_created&#10;  ON orders(user_id, status, created_at DESC);&#10;&#10;<span class="c-key">SELECT</span> * <span class="c-key">FROM</span> orders&#10;<span class="c-key">WHERE</span> user_id = <span class="c-num">42</span>          <span class="c-com">-- dùng được index</span>&#10;  <span class="c-key">AND</span> status = <span class="c-str">'paid'</span>     <span class="c-com">-- dùng được (cột 2)</span>&#10;<span class="c-key">ORDER BY</span> created_at <span class="c-key">DESC</span>; <span class="c-com">-- dùng được (cột 3), không cần sort</span></code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">SQL — đo trước và sau khi thêm index (PostgreSQL)</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">-- EXPLAIN ANALYZE cho biết database đã tìm dữ liệu bằng cách nào và mất bao lâu</span>&#10;<span class="c-key">EXPLAIN ANALYZE</span> <span class="c-key">SELECT</span> * <span class="c-key">FROM</span> orders <span class="c-key">WHERE</span> user_id = <span class="c-num">42</span>;&#10;<span class="c-out">-- Seq Scan on orders ...        Execution Time: 812 ms    (quét cả 10 triệu dòng)</span>&#10;&#10;<span class="c-key">CREATE INDEX</span> idx_orders_user <span class="c-key">ON</span> orders(user_id);&#10;&#10;<span class="c-key">EXPLAIN ANALYZE</span> <span class="c-key">SELECT</span> * <span class="c-key">FROM</span> orders <span class="c-key">WHERE</span> user_id = <span class="c-num">42</span>;&#10;<span class="c-out">-- Index Scan using idx_orders_user on orders ...   Execution Time: 0.04 ms</span></code></pre>
         </div>
+
+        <p>Index có thể gồm nhiều cột, gọi là <span class="kw">composite index</span>. Thứ tự cột rất quan trọng. Danh bạ sắp theo họ, rồi tên đệm, rồi tên giúp bạn tìm theo "họ", hoặc "họ + tên đệm", nhưng không giúp gì khi chỉ biết "tên". Index nhiều cột cũng vậy:</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">SQL — composite index</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-key">CREATE INDEX</span> idx_user_status_created&#10;  <span class="c-key">ON</span> orders(user_id, status, created_at <span class="c-key">DESC</span>);&#10;&#10;<span class="c-key">SELECT</span> * <span class="c-key">FROM</span> orders&#10;<span class="c-key">WHERE</span> user_id = <span class="c-num">42</span>          <span class="c-com">-- cột 1: dùng được index</span>&#10;  <span class="c-key">AND</span> status = <span class="c-str">'paid'</span>     <span class="c-com">-- cột 2: dùng được</span>&#10;<span class="c-key">ORDER BY</span> created_at <span class="c-key">DESC</span>; <span class="c-com">-- cột 3: dữ liệu đã sắp sẵn, không cần sort lại</span>&#10;&#10;<span class="c-key">SELECT</span> * <span class="c-key">FROM</span> orders <span class="c-key">WHERE</span> status = <span class="c-str">'paid'</span>;&#10;<span class="c-com">-- Không dùng được index này: thiếu cột đầu tiên (user_id)</span></code></pre>
+        </div>
+        <p>Bài 3.3 sẽ đi sâu vào các loại index và những trường hợp index "không chạy".</p>
 
         <div class="callout callout-danger">
           <div class="callout-ico">✕</div>
           <div class="callout-body">
             <div class="callout-title">Index không miễn phí</div>
-            <p>Mỗi index làm chậm INSERT/UPDATE/DELETE (phải ghi thêm page) và tốn dung lượng. Index thừa là nguyên nhân phổ biến khiến write throughput tụt. Quy tắc: index cho truy vấn đọc quan trọng, không index "cho chắc".</p>
+            <p>Mỗi index là một bản sao dữ liệu đã sắp xếp, nên mỗi lần <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, database phải cập nhật thêm mọi index liên quan. Index còn tốn dung lượng đĩa và RAM. Quá nhiều index là nguyên nhân phổ biến khiến tốc độ ghi giảm mạnh. Quy tắc: tạo index cho những truy vấn đọc quan trọng mà bạn đã đo, đừng thêm index "cho chắc".</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Transaction gom nhiều thao tác thành một khối: tất cả thành công, hoặc không gì thay đổi.</li>
+              <li>ACID: Atomicity (tất cả hoặc không), Consistency (không vi phạm ràng buộc), Isolation (không thấy trạng thái dở dang), Durability (commit rồi thì không mất).</li>
+              <li>Mức isolation càng cao càng an toàn nhưng càng chậm. Hãy biết mặc định của database bạn dùng.</li>
+              <li>Index biến việc quét toàn bảng thành vài lần đọc đĩa, nhưng làm chậm thao tác ghi. Với composite index, thứ tự cột quyết định truy vấn nào dùng được.</li>
+            </ul>
           </div>
         </div>

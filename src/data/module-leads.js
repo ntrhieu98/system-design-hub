@@ -7,7 +7,7 @@
  * so they are kept verbatim here rather than regenerated from the description.
  */
 export const MODULE_LEADS = {
-  "0": "Trước khi thiết kế bất kỳ hệ thống nào, bạn phải hiểu những gì đang chạy bên dưới: gói tin đi qua đâu, thread được schedule thế nào, dữ liệu nằm trên đĩa ra sao, và tại sao hai máy không thể \"chỉ cần đồng bộ\" với nhau. Module này là phần đếm ngược từ vật lý lên đến kiến trúc.",
+  "0": "Trước khi thiết kế bất kỳ hệ thống nào, bạn phải hiểu những gì đang chạy bên dưới: gói tin đi qua đâu, thread được schedule thế nào, dữ liệu nằm trên đĩa ra sao, và lý do hai máy tính không thể đồng bộ hóa một cách đơn giản. Module này đi từ gốc rễ phần cứng vật lý lên đến tư duy thiết kế kiến trúc.",
   "1": "Module này dạy bạn cách <em>tiếp cận</em> một bài toán thiết kế trước khi động đến công nghệ. Thứ tự luôn là: làm rõ yêu cầu → ước lượng quy mô → phác thảo kiến trúc → đào sâu điểm nghẽn → trình bày trade-off. Ai bỏ qua bước 1 và 2 sẽ thiết kế sai hệ thống.",
   "2": "Chín viên gạch này xuất hiện trong <em>mọi</em> buổi phỏng vấn system design, dù đề bài là Twitter, Uber hay Netflix. Học chúng theo trình tự: cái nào giải quyết vấn đề gì, hoạt động ra sao, và khi nào thì <span class=\"kw-y\">không</span> nên dùng. Người mới thường nhồi tất cả building block vào một thiết kế — đó là sai lầm nghiêm trọng nhất.",
   "3": "Trong phỏng vấn, câu hỏi <em>\"dữ liệu này lưu ở đâu?\"</em> xuất hiện sớm hơn mọi câu hỏi về scale. Chọn sai storage thì mọi thứ phía sau — replication, sharding, caching — đều là vá víu. Module này đi từ <span class=\"kw\">cơ chế bên trong</span> (B+ tree, LSM tree) đến <span class=\"kw-y\">hệ quả vận hành</span> (replication lag, quorum, hotspot) để bạn chọn đúng và bảo vệ được lựa chọn đó bằng số liệu.",

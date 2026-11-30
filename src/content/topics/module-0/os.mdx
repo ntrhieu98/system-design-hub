@@ -1,34 +1,45 @@
 ---
 title: "Hệ điều hành: process, thread và các mô hình I/O"
-description: "Đây là phần quyết định throughput thực tế của server. Một server 8 core có thể phục vụ 10 000 kết nối đồng thời nếu dùng đúng mô hình I/O — hoặc chỉ 8 nếu dùng sai."
+description: "Cách server dùng process, thread và xử lý I/O quyết định nó phục vụ được bao nhiêu người dùng cùng lúc. Cùng một máy, chọn đúng mô hình có thể giữ hàng chục nghìn kết nối; chọn sai thì nghẹt ở vài nghìn."
 module: 0
 order: 4
 num: "0.4"
 sectionId: "os"
 ---
-<p>Đây là phần quyết định <span class="kw">throughput</span> thực tế của server. Một server 8 core có thể phục vụ 10&nbsp;000 kết nối đồng thời nếu dùng đúng mô hình I/O — hoặc chỉ 8 nếu dùng sai.</p>
+<p>Hai server có phần cứng giống hệt nhau có thể phục vụ số người dùng chênh nhau hàng chục lần, chỉ vì cách chúng dùng process, thread và xử lý I/O. Với mô hình đúng, một server có thể giữ hàng chục nghìn kết nối cùng lúc. Với mô hình sai, nó nghẹt ở vài nghìn. Bài này giải thích vì sao, và đây cũng là nền tảng để hiểu <span class="kw">throughput</span> (số request xử lý được mỗi giây) của một hệ thống.</p>
+
+        <h3>Vài thuật ngữ cần biết trước</h3>
+        <ul class="list-bullet">
+          <li><strong>Core (nhân CPU)</strong>: mỗi core chạy được một luồng lệnh tại một thời điểm. CPU 8 core thì chạy song song được tối đa 8 việc cùng lúc.</li>
+          <li><strong>I/O</strong> (Input/Output): mọi việc đọc ghi ra ngoài CPU, như đọc file, gọi database, gửi request qua mạng. I/O chậm hơn CPU rất nhiều: trong thời gian chờ một truy vấn database 1&nbsp;ms, CPU có thể chạy hàng triệu lệnh.</li>
+          <li><strong>I/O-bound và CPU-bound</strong>: tác vụ <em>I/O-bound</em> dành phần lớn thời gian để chờ I/O (phần lớn web API: nhận request, gọi DB, trả kết quả). Tác vụ <em>CPU-bound</em> dành phần lớn thời gian để tính toán (nén video, mã hoá, xử lý ảnh).</li>
+          <li><strong>Context switch</strong>: khi số việc nhiều hơn số core, hệ điều hành cho các việc thay phiên nhau chạy. Mỗi lần đổi, nó phải cất trạng thái việc cũ và nạp trạng thái việc mới. Mỗi lần chỉ tốn vài micro giây, nhưng với hàng nghìn thread thì cộng lại rất đáng kể.</li>
+        </ul>
 
         <h3>Process vs Thread</h3>
+        <p>Hãy hình dung một nhà hàng. Mỗi <span class="kw">process</span> là một căn bếp riêng, có tủ lạnh và dụng cụ riêng. Mỗi <span class="kw">thread</span> là một đầu bếp làm việc trong bếp đó. Các đầu bếp chung bếp dùng chung tủ lạnh (bộ nhớ), nên phối hợp rất nhanh, nhưng phải tránh giành nhau cùng một món đồ. Và nếu một người làm cháy bếp, cả bếp phải nghỉ.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th></th><th>Process</th><th>Thread</th></tr></thead>
             <tbody>
-              <tr><td>Không gian địa chỉ</td><td>Riêng biệt</td><td>Chia sẻ trong process</td></tr>
-              <tr><td>Chi phí tạo</td><td>Nặng (~ms)</td><td>Nhẹ (~µs)</td></tr>
-              <tr><td>Giao tiếp</td><td>IPC (pipe, socket, shared mem)</td><td>Biến dùng chung (cần lock)</td></tr>
-              <tr><td>Cô lập lỗi</td><td>Tốt — crash không lan</td><td>Kém — 1 thread crash cả process</td></tr>
-              <tr><td>Dùng khi</td><td>Cần cô lập (browser tab, worker)</td><td>Cần chia sẻ state, I/O song song</td></tr>
+              <tr><td>Bộ nhớ</td><td>Riêng biệt, process này không đọc được bộ nhớ của process khác</td><td>Dùng chung với các thread khác trong cùng process</td></tr>
+              <tr><td>Chi phí tạo mới</td><td>Nặng hơn (cỡ trăm micro giây đến mili giây)</td><td>Nhẹ hơn (cỡ chục micro giây)</td></tr>
+              <tr><td>Trao đổi dữ liệu</td><td>Phải qua cơ chế riêng (IPC) như pipe, socket, shared memory</td><td>Đọc ghi biến chung, nhưng cần <em>lock</em> để hai thread không ghi đè lên nhau</td></tr>
+              <tr><td>Khi một bên bị lỗi</td><td>Chỉ process đó chết, các process khác không bị ảnh hưởng</td><td>Một thread làm hỏng bộ nhớ hoặc crash có thể kéo sập cả process</td></tr>
+              <tr><td>Dùng khi</td><td>Cần cô lập (mỗi tab Chrome là một process; nhiều worker process của Nginx)</td><td>Cần chia sẻ dữ liệu, chạy nhiều việc song song trong một chương trình</td></tr>
             </tbody>
           </table>
         </div>
 
         <h3>Bốn mô hình I/O</h3>
+        <p>Câu hỏi chính: khi chương trình cần chờ I/O (ví dụ chờ client gửi dữ liệu), thread sẽ làm gì trong lúc chờ? Hãy hình dung bồi bàn phục vụ khách trong nhà hàng:</p>
         <ol class="list-num">
-          <li><strong>Blocking I/O</strong> — thread chờ đến khi có dữ liệu. Đơn giản, nhưng cần 1 thread/kết nối.</li>
-          <li><strong>Non-blocking I/O</strong> — gọi trả về ngay (<code>EAGAIN</code>), phải poll liên tục → tốn CPU.</li>
-          <li><strong>I/O multiplexing</strong> — <code>select</code>/<code>poll</code>/<code>epoll</code>/<code>kqueue</code>. Một thread theo dõi nhiều fd. Nền tảng của Nginx, Redis, Node.js.</li>
-          <li><strong>Async I/O</strong> — kernel báo khi hoàn tất (io_uring trên Linux). Hiệu quả nhất nhưng phức tạp.</li>
+          <li><strong>Blocking I/O</strong>: thread đứng yên chờ tới khi có dữ liệu. Giống <em>mỗi bàn một bồi bàn</em>, đứng cạnh bàn chờ khách gọi món. Cách viết code đơn giản nhất, nhưng 1.000 kết nối cần 1.000 thread.</li>
+          <li><strong>Non-blocking I/O</strong>: lệnh đọc trả về ngay, kể cả khi chưa có dữ liệu (lỗi <code>EAGAIN</code>, nghĩa là "chưa có, thử lại sau"). Giống <em>một bồi bàn chạy vòng quanh hỏi liên tục</em> "gọi món chưa?". Không phải đứng chờ, nhưng chạy vòng liên tục rất tốn CPU.</li>
+          <li><strong>I/O multiplexing</strong>: một thread đăng ký theo dõi nhiều kết nối cùng lúc, và hệ điều hành báo cho nó biết kết nối nào đã có dữ liệu. Giống <em>khách bấm chuông gọi phục vụ</em>: một bồi bàn chỉ tới bàn nào vừa bấm. Trên Linux là <code>epoll</code>, trên macOS là <code>kqueue</code> (bản cũ hơn là <code>select</code>, <code>poll</code>). Đây là nền tảng của Nginx, Redis, Node.js.</li>
+          <li><strong>Async I/O</strong>: chương trình giao việc đọc ghi cho hệ điều hành, và hệ điều hành báo lại khi <em>đã làm xong</em>, không chỉ khi "đã sẵn sàng". Giống <em>bồi bàn đưa order cho bếp</em>, bếp tự nấu và mang món ra. Trên Linux là <code>io_uring</code>. Hiệu quả nhất nhưng phức tạp nhất.</li>
         </ol>
+        <p>Trong hệ điều hành, mỗi kết nối mạng hay file đang mở được đại diện bằng một con số gọi là <span class="kw">file descriptor</span> (fd). Khi đọc "epoll theo dõi nhiều fd", hãy hiểu là "theo dõi nhiều kết nối".</p>
 
         <div class="diagram">
           <svg viewBox="0 0 700 250" role="img" aria-label="So sánh mô hình thread-per-connection và event loop">
@@ -45,9 +56,9 @@ sectionId: "os"
               <rect x="224" y="52" width="48" height="34" rx="6" fill="#fef3c7" stroke="#151515" stroke-width="1.6"/><text x="248" y="73" text-anchor="middle">T…</text>
               <text x="170" y="112" text-anchor="middle" font-size="10.5" fill="#505a68">1 thread / kết nối</text>
               <text x="170" y="134" text-anchor="middle" font-size="10.5" fill="#505a68">10k kết nối = 10k thread</text>
-              <text x="170" y="156" text-anchor="middle" font-size="10.5" fill="#ef4444">context switch đắt</text>
-              <text x="170" y="184" text-anchor="middle" font-size="10.5" fill="#505a68">RAM ~1MB/thread</text>
-              <text x="170" y="206" text-anchor="middle" font-size="10.5" fill="#505a68">→ giới hạn ~ vài nghìn</text>
+              <text x="170" y="156" text-anchor="middle" font-size="10.5" fill="#ef4444">context switch liên tục</text>
+              <text x="170" y="184" text-anchor="middle" font-size="10.5" fill="#505a68">mỗi thread giữ ~1 MB stack</text>
+              <text x="170" y="206" text-anchor="middle" font-size="10.5" fill="#505a68">→ thường nghẹt ở vài nghìn</text>
             </g>
 
             <g font-size="10" font-weight="700" fill="#505a68">
@@ -58,18 +69,49 @@ sectionId: "os"
               <rect x="486" y="140" width="40" height="26" rx="5" fill="#e9f0fc" stroke="#151515" stroke-width="1.6"/><text x="506" y="157" text-anchor="middle" font-size="9">fd2</text>
               <rect x="534" y="140" width="40" height="26" rx="5" fill="#e9f0fc" stroke="#151515" stroke-width="1.6"/><text x="554" y="157" text-anchor="middle" font-size="9">fd3</text>
               <rect x="582" y="140" width="40" height="26" rx="5" fill="#e9f0fc" stroke="#151515" stroke-width="1.6"/><text x="602" y="157" text-anchor="middle" font-size="9">fd…</text>
-              <text x="530" y="196" text-anchor="middle" font-size="10.5" fill="#10b981">1 thread, nhiều fd</text>
+              <text x="530" y="196" text-anchor="middle" font-size="10.5" fill="#10b981">1 thread, nhiều kết nối</text>
               <text x="530" y="216" text-anchor="middle" font-size="10.5" fill="#505a68">10k kết nối vẫn ổn</text>
             </g>
             <line x1="530" y1="110" x2="530" y2="134" stroke="#151515" stroke-width="2"/>
           </svg>
-          <div class="diagram-cap">Hình 0.3 — Hai mô hình server kinh điển. Hầu hết server hiện đại (Nginx, Redis, Node, Go runtime) dùng event loop + non-blocking.</div>
+          <div class="diagram-cap">Hình 0.4 — Hai mô hình server kinh điển. Nginx, Redis và Node.js dùng event loop; Go và Java virtual thread cũng dùng epoll bên dưới, chỉ là ẩn nó khỏi code của bạn.</div>
+        </div>
+
+        <p>Mô hình bên trái (thread-per-connection) dễ viết nhưng gặp giới hạn khi số kết nối lên tới hàng chục nghìn. Đây chính là <span class="kw">bài toán C10k</span> (10.000 kết nối đồng thời) nổi tiếng từ cuối thập niên 1990. Mô hình bên phải (event loop) giải quyết nó: một thread dùng <code>epoll</code> để theo dõi tất cả kết nối và chỉ xử lý kết nối nào có dữ liệu. Các kết nối đang chờ gần như không tốn gì.</p>
+
+        <div class="callout callout-warn">
+          <div class="callout-ico">!</div>
+          <div class="callout-body">
+            <div class="callout-title">Điểm yếu của event loop: đừng chặn loop</div>
+            <p>Vì chỉ có một thread xử lý tất cả, nếu một request làm việc nặng về CPU (ví dụ resize ảnh mất 2 giây), <strong>mọi request khác phải chờ</strong> 2 giây đó. Đây là lỗi kinh điển với Node.js. Việc nặng CPU cần được chuyển sang worker thread hoặc một service riêng.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-note">
+          <div class="callout-ico">∑</div>
+          <div class="callout-body">
+            <div class="callout-title">Xu hướng hiện nay: viết như blocking, chạy như event loop</div>
+            <p>Code theo kiểu event loop (callback, <code>async/await</code>) khó viết hơn code blocking thông thường. Vì vậy Go (goroutine) và Java 21 trở lên (virtual thread) cung cấp loại "thread nhẹ": bạn viết code chờ I/O bình thường như blocking, còn runtime tự chuyển thành event loop với epoll bên dưới. Mỗi thread nhẹ chỉ tốn vài KB thay vì khoảng 1 MB, nên chạy hàng trăm nghìn cái cũng không sao.</p>
+          </div>
         </div>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Bẫy phổ biến khi phỏng vấn</div>
-            <p>Nói "dùng thread pool để scale" mà không nói giới hạn. Thread pool chỉ giúp khi tác vụ là I/O-bound; với CPU-bound, thêm thread không tăng throughput mà còn làm chậm do context switch.</p>
+            <p>Trả lời "dùng thread pool để scale" mà không nói giới hạn của nó. Thread pool giúp ích khi tác vụ là <strong>I/O-bound</strong>: trong lúc thread này chờ database, thread khác dùng CPU. Với tác vụ <strong>CPU-bound</strong>, CPU 8 core chỉ chạy được 8 việc cùng lúc, nên số thread nhiều hơn số core không tăng throughput mà còn làm chậm đi vì context switch. Hãy nói rõ tác vụ thuộc loại nào trước khi chọn số thread.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Process cô lập tốt nhưng nặng; thread nhẹ và dùng chung bộ nhớ, nhưng cần lock và một thread lỗi có thể kéo sập cả process.</li>
+              <li>Phần lớn web server là I/O-bound: thời gian chủ yếu là chờ, không phải tính toán.</li>
+              <li>Event loop (epoll) giữ được hàng chục nghìn kết nối bằng một thread, nhưng không được chặn loop bằng việc nặng CPU.</li>
+              <li>Số thread hữu ích cho việc CPU-bound xấp xỉ số core; thêm nữa chỉ tốn context switch.</li>
+            </ul>
           </div>
         </div>

@@ -1,38 +1,71 @@
 ---
 title: "Clocks, ordering và sự thật phũ phàng"
-description: "Trong một máy, thứ tự sự kiện rõ ràng. Trong hệ phân tán, không có \"bây giờ\" chung. Đây là nguồn gốc của hàng loạt bug khó tìm."
+description: "Trên một máy, ta luôn biết việc nào xảy ra trước. Trong hệ phân tán, mỗi máy có đồng hồ riêng và chúng không bao giờ khớp nhau hoàn toàn. Đây là nguồn gốc của hàng loạt bug khó tìm."
 module: 0
 order: 8
 num: "0.8"
 sectionId: "clocks"
 ---
-<p>Trong một máy, thứ tự sự kiện rõ ràng. Trong hệ phân tán, <strong>không có "bây giờ" chung</strong>. Đây là nguồn gốc của hàng loạt bug khó tìm.</p>
+<p>Trên một máy, mọi sự kiện dùng chung một đồng hồ nên ta luôn biết việc nào xảy ra trước. Trong hệ phân tán, mỗi máy có đồng hồ riêng, và chúng <strong>không bao giờ khớp nhau hoàn toàn</strong>. Không có một "bây giờ" chung cho cả hệ thống. Nghe có vẻ là chi tiết nhỏ, nhưng đây là nguồn gốc của hàng loạt bug mất dữ liệu rất khó tìm.</p>
 
-        <h3>Vì sao timestamp không đủ?</h3>
-        <p>Đồng hồ vật lý lệch nhau (<span class="kw">clock skew</span>) vài ms đến vài chục ms do nhiệt độ, drift phần cứng, NTP sai. Nếu máy A ghi giá trị lúc 10:00:00.100 và máy B ghi lúc 10:00:00.090 (nhưng thực tế B xảy ra sau), dùng <span class="kw">last-write-wins</span> theo timestamp sẽ mất dữ liệu của A.</p>
+        <h3>Vì sao không thể tin timestamp?</h3>
+        <p>Đồng hồ trong máy tính dùng tinh thể thạch anh, và mỗi tinh thể chạy nhanh chậm khác nhau một chút tuỳ nhiệt độ và chất lượng phần cứng (gọi là <em>drift</em>). Nếu không được chỉnh, một máy có thể lệch vài giây mỗi ngày. Các máy thường được đồng bộ giờ qua giao thức <span class="kw">NTP</span> (Network Time Protocol), nhưng ngay cả khi đó, chúng vẫn lệch nhau từ dưới 1&nbsp;ms đến vài chục ms. Độ lệch này gọi là <span class="kw">clock skew</span>. Tệ hơn, khi NTP chỉnh giờ, đồng hồ có thể <strong>nhảy lùi</strong> về quá khứ.</p>
+        <p>Hãy xem chuyện gì xảy ra với chiến lược <span class="kw">last-write-wins</span> (LWW): khi hai lần ghi xung đột, giữ lần ghi có timestamp lớn hơn.</p>
+        <ul class="list-bullet">
+          <li>Theo giờ thật, máy A ghi <code>giá = 100</code> lúc 10:00:00.000. 50&nbsp;ms sau, máy B ghi <code>giá = 120</code>. Giá đúng phải là 120.</li>
+          <li>Nhưng đồng hồ máy A chạy nhanh 100&nbsp;ms, nên nó gắn timestamp <code>10:00:00.100</code>. Đồng hồ máy B chạy đúng, gắn <code>10:00:00.050</code>.</li>
+          <li>LWW so timestamp, thấy A "mới hơn", nên giữ <code>giá = 100</code> và bỏ lần ghi của B. <span class="kw-r">Lần ghi mới nhất bị mất</span>, và không có lỗi nào được báo.</li>
+        </ul>
 
-        <h3>Giải pháp theo cấp độ</h3>
+        <h3>Thứ tự nhân quả</h3>
+        <p>Thật ra, thứ ta cần thường không phải là giờ chính xác, mà là biết <strong>sự kiện nào gây ra sự kiện nào</strong>. Sự kiện a "xảy ra trước" b (viết là a → b) khi a có thể đã ảnh hưởng tới b: hai sự kiện xảy ra trên cùng một máy theo thứ tự, hoặc a là việc gửi một message còn b là việc nhận message đó. Nếu không cái nào ảnh hưởng tới cái nào, hai sự kiện được gọi là <span class="kw">đồng thời</span> (concurrent), dù theo giờ thật chúng cách nhau bao lâu đi nữa.</p>
+        <p><span class="kw">Logical clock</span> (đồng hồ logic) là cách theo dõi thứ tự này bằng bộ đếm, không dùng giờ thật:</p>
+
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Minh hoạ — Lamport clock và vector clock</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com"># Lamport clock: mỗi node giữ một bộ đếm L</span>&#10;<span class="c-com"># - Có sự kiện: L tăng 1</span>&#10;<span class="c-com"># - Gửi message: gửi kèm L hiện tại</span>&#10;<span class="c-com"># - Nhận message: L = max(L của mình, L nhận được) + 1</span>&#10;&#10;Node A: e1 (L=1) ---- gửi message (kèm 1) ----&gt; Node B: nhận, L = max(0, 1) + 1 = 2&#10;Node A: e2 (L=2)                                 Node B: e3 (L=3)&#10;&#10;<span class="c-com"># Nếu a → b thì L(a) &lt; L(b). Ví dụ: e1 (1) → nhận (2) → e3 (3).</span>&#10;<span class="c-com"># Nhưng L(a) &lt; L(b) KHÔNG có nghĩa là a → b:</span>&#10;<span class="c-com"># e2 (L=2) và e3 (L=3) là đồng thời, không cái nào gây ra cái nào.</span>&#10;&#10;<span class="c-com"># Vector clock: mỗi node giữ một bộ đếm cho TỪNG node trong hệ thống</span>&#10;V1 = [A:<span class="c-num">2</span>, B:<span class="c-num">0</span>, C:<span class="c-num">0</span>]&#10;V2 = [A:<span class="c-num">2</span>, B:<span class="c-num">1</span>, C:<span class="c-num">0</span>]&#10;<span class="c-out">→ V1 xảy ra trước V2 (mọi số của V1 ≤ V2, và có ít nhất một số nhỏ hơn)</span>&#10;&#10;V1 = [A:<span class="c-num">2</span>, B:<span class="c-num">1</span>, C:<span class="c-num">0</span>]&#10;V2 = [A:<span class="c-num">1</span>, B:<span class="c-num">2</span>, C:<span class="c-num">0</span>]&#10;<span class="c-out">→ Xung đột: V1 lớn hơn ở A, V2 lớn hơn ở B. Hai lần ghi đồng thời, phải giải quyết</span></code></pre>
+        </div>
+
+        <p>Lamport clock rất gọn (chỉ một con số) nhưng không phân biệt được "xảy ra trước" với "đồng thời". Vector clock phân biệt được, nên phát hiện được xung đột, nhưng kích thước tăng theo số node.</p>
+
+        <h3>Các giải pháp theo cấp độ</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Cách</th><th>Ý tưởng</th><th>Đảm bảo</th><th>Dùng ở</th></tr></thead>
             <tbody>
-              <tr><td>Lamport clock</td><td>Counter tăng theo message</td><td>Thứ tự nhân quả</td><td>Distributed lock, log</td></tr>
-              <tr><td>Vector clock</td><td>Vector đếm cho mỗi node</td><td>Phát hiện conflict</td><td>Dynamo, Riak</td></tr>
-              <tr><td>Hybrid Logical Clock</td><td>Physical + logical</td><td>Causality + gần thời gian thực</td><td>CockroachDB</td></tr>
-              <tr><td>TrueTime</td><td>GPS + atomic clock, trả khoảng [earliest, latest]</td><td>Linearizability ngoài trời</td><td>Spanner (Google)</td></tr>
+              <tr><td>Lamport clock</td><td>Một bộ đếm, tăng theo sự kiện và message</td><td>Nếu a → b thì L(a) &lt; L(b)</td><td>Sắp thứ tự sự kiện và log giữa nhiều node</td></tr>
+              <tr><td>Vector clock</td><td>Mỗi node giữ bộ đếm cho mọi node</td><td>Biết hai sự kiện là trước, sau, hay đồng thời; phát hiện được xung đột</td><td>Amazon Dynamo (bài báo 2007), Riak</td></tr>
+              <tr><td>Hybrid Logical Clock (HLC)</td><td>Kết hợp giờ thật và bộ đếm logic</td><td>Giữ đúng thứ tự nhân quả, giá trị vẫn gần với giờ thật</td><td>CockroachDB, YugabyteDB</td></tr>
+              <tr><td>TrueTime</td><td>Đồng hồ GPS và đồng hồ nguyên tử trong mỗi data center; trả về một <em>khoảng</em> [sớm nhất, muộn nhất] thay vì một thời điểm</td><td>Thứ tự commit khớp với giờ thật trên toàn cầu (external consistency), đổi lại mỗi commit phải chờ hết khoảng sai số, thường vài ms</td><td>Google Spanner</td></tr>
             </tbody>
           </table>
         </div>
 
-        <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">text</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com"># Lamport clock</span>&#10;A: e1 (t=1) ----send(t=1)----> B: receives, t = max(local,1)+1 = 2&#10;A: e2 (t=2)                    B: e3 (t=3)&#10;                               &#10;<span class="c-com"># Quy tắc: nếu a → b (nhân quả) thì L(a) &lt; L(b)</span>&#10;<span class="c-com"># Nhưng L(a) &lt; L(b) KHÔNG suy ra a → b (chỉ là tiềm năng)</span>&#10;&#10;<span class="c-com"># Vector clock</span>&#10;A = [A:2, B:0, C:0]&#10;B = [A:2, B:1, C:0]&#10;<span class="c-out">→ A &lt; B (A xảy ra trước B)</span>&#10;&#10;A = [A:2, B:1, C:0]&#10;B = [A:1, B:2, C:0]&#10;<span class="c-out">→ conflict (không so sánh được) → cần resolve</span></code></pre>
-        </div>
+        <h3>Áp dụng khi thiết kế</h3>
+        <ul class="list-bullet">
+          <li><strong>Đo khoảng thời gian bằng monotonic clock.</strong> Đồng hồ thường có thể nhảy lùi khi NTP chỉnh giờ, khiến thời gian đo được thành số âm. Monotonic clock chỉ tăng, không bao giờ lùi. Hãy dùng nó để đo timeout và latency: <code>time.monotonic()</code> trong Python, <code>System.nanoTime()</code> trong Java, <code>performance.now()</code> trong JavaScript.</li>
+          <li><strong>Cần thứ tự thì để một nơi duy nhất cấp số.</strong> Dùng số thứ tự do database cấp, hoặc cột <code>version</code> tăng dần: <code>UPDATE ... SET version = version + 1 WHERE id = 1 AND version = 7</code>. Nếu có người khác đã cập nhật trước, lệnh này không khớp dòng nào, và bạn biết mình đang ghi đè lên dữ liệu cũ.</li>
+          <li><strong>Chống xử lý trùng</strong> bằng idempotency key (bài 4.6), không phải bằng cách so thời gian.</li>
+          <li><strong>Lock phân tán</strong> cần fencing token, tức là số tăng dần đi kèm mỗi lần cấp lock (bài 4.7), thay vì tin vào thời hạn tính bằng giờ của lock.</li>
+        </ul>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Bài học thiết kế</div>
-            <p>Đừng bao giờ dựa vào "hai máy có cùng thời gian" cho logic nghiệp vụ. Dùng idempotency key, version number, hoặc logical clock. Nếu buộc dùng thời gian, hãy chấp nhận cửa sổ sai số và viết logic chịu được nó.</p>
+            <p>Đừng bao giờ để logic nghiệp vụ phụ thuộc vào giả định "hai máy có cùng thời gian". Dùng version number, idempotency key hoặc logical clock. Nếu bắt buộc phải dùng thời gian, hãy giả định có sai số và viết logic chịu được nó.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Đồng hồ các máy luôn lệch nhau (clock skew) và có thể nhảy lùi. Last-write-wins theo timestamp có thể âm thầm làm mất lần ghi mới nhất.</li>
+              <li>Thứ ta thường cần là thứ tự nhân quả (a → b), không phải giờ chính xác.</li>
+              <li>Lamport clock cho thứ tự khớp với nhân quả; vector clock phát hiện được ghi đồng thời; HLC và TrueTime kết hợp với giờ thật.</li>
+              <li>Đo thời gian bằng monotonic clock; cần thứ tự thì dùng version number hoặc một nơi duy nhất cấp số.</li>
+            </ul>
           </div>
         </div>

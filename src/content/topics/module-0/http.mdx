@@ -1,48 +1,192 @@
 ---
 title: "HTTP/1.1 vs HTTP/2 vs HTTP/3"
-description: "Ba phiên bản HTTP giải quyết ba vấn đề khác nhau. Hiểu khác biệt này giúp bạn biết khi nào tách domain, khi nào dùng CDN, khi nào phải dùng WebSocket."
+description: "Mỗi phiên bản HTTP ra đời để sửa điểm yếu của phiên bản trước. Hiểu khác biệt này giúp bạn biết vì sao web chậm, vì sao các mẹo tối ưu cũ không còn cần thiết, và nên bật phiên bản nào trên hệ thống của mình."
 module: 0
 order: 2
 num: "0.2"
 sectionId: "http"
 ---
-<p>Ba phiên bản HTTP giải quyết ba vấn đề khác nhau. Hiểu khác biệt này giúp bạn biết khi nào tách domain, khi nào dùng CDN, khi nào phải dùng WebSocket.</p>
+<p>HTTP là "ngôn ngữ" mà trình duyệt, app di động và server dùng để nói chuyện với nhau. Mỗi phiên bản HTTP ra đời để sửa điểm yếu của phiên bản trước. Hiểu khác biệt giữa chúng giúp bạn biết vì sao một trang web tải chậm, vì sao nhiều mẹo tối ưu cũ không còn cần thiết, và nên bật phiên bản nào trên hệ thống của mình.</p>
+
+        <h3>HTTP hoạt động thế nào?</h3>
+        <p>HTTP theo mô hình <span class="kw">request – response</span>: client gửi một yêu cầu (request), server trả về một câu trả lời (response). Cả hai đều có cấu trúc giống nhau: một dòng đầu, các <strong>header</strong> (thông tin đi kèm), và có thể có <strong>body</strong> (nội dung chính).</p>
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">HTTP — một request và response</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com"># Request: client hỏi</span>&#10;<span class="c-key">GET</span> /orders?page=1 HTTP/1.1&#10;Host: api.example.com&#10;Accept: application/json&#10;Cookie: session=abc123&#10;&#10;<span class="c-com"># Response: server trả lời</span>&#10;HTTP/1.1 <span class="c-num">200</span> OK&#10;Content-Type: application/json&#10;Content-Length: <span class="c-num">25</span>&#10;&#10;&#123;<span class="c-str">"orders"</span>: [], <span class="c-str">"page"</span>: <span class="c-num">1</span>&#125;</code></pre>
+        </div>
+        <ul class="list-bullet">
+          <li><code>GET</code> là <strong>method</strong>, cho biết client muốn làm gì: <code>GET</code> để lấy dữ liệu, <code>POST</code> để tạo mới, <code>PUT</code>/<code>PATCH</code> để sửa, <code>DELETE</code> để xoá.</li>
+          <li><code>200</code> là <strong>status code</strong>, cho biết kết quả: <code>2xx</code> là thành công, <code>4xx</code> là lỗi phía client (ví dụ <code>404</code> không tìm thấy), <code>5xx</code> là lỗi phía server.</li>
+          <li>Một trang web bình thường không chỉ có một request. Trình duyệt phải tải HTML, CSS, JavaScript, ảnh, font... thường là <strong>hàng chục đến hàng trăm request</strong>. Cách các request này chia nhau kết nối chính là điểm khác biệt lớn nhất giữa ba phiên bản HTTP.</li>
+        </ul>
 
         <h3>Vấn đề của HTTP/1.1</h3>
+        <p>HTTP/1.1 (1997) giữ kết nối TCP mở để dùng lại cho nhiều request (<span class="kw">keep-alive</span>), nhưng trên mỗi kết nối, request phải đi <strong>lần lượt từng cái một</strong>: gửi request A, chờ nhận xong response A, rồi mới tới B. Giống một quầy thu ngân chỉ phục vụ từng khách. Nếu response A chậm, B và C phải đứng chờ. Đây là <span class="kw-r">head-of-line blocking</span> ở tầng HTTP (khái niệm này đã giới thiệu ở bài 0.1).</p>
+        <p>HTTP/1.1 có tính năng <em>pipelining</em> cho phép gửi nhiều request liền nhau mà không chờ, nhưng response vẫn phải trả về đúng thứ tự, và nhiều proxy xử lý sai. Vì vậy các trình duyệt đều tắt nó.</p>
+        <p>Để chạy nhanh hơn, trình duyệt mở <strong>tối đa 6 kết nối song song cho mỗi tên miền</strong> (6 quầy thu ngân). Nhưng một trang có 100 file thì 6 vẫn là ít, nên các lập trình viên nghĩ ra nhiều mẹo:</p>
         <ul class="list-bullet">
-          <li><strong>Head-of-line blocking ở tầng application:</strong> mỗi kết nối xử lý tuần tự một request.</li>
-          <li>Workaround lịch sử: mở 6 kết nối song song mỗi domain, <span class="kw">domain sharding</span>, sprite image, inline CSS.</li>
-          <li>Header lặp lại mỗi request, không nén → tốn băng thông.</li>
+          <li><span class="kw">Domain sharding</span>: chia file ra nhiều tên miền như <code>static1.example.com</code>, <code>static2.example.com</code> để trình duyệt mở thêm 6 kết nối cho mỗi tên miền.</li>
+          <li><strong>Sprite image</strong>: gộp nhiều icon nhỏ vào một file ảnh lớn, rồi dùng CSS để cắt ra từng icon. Có 1 request thay vì 50.</li>
+          <li><strong>Gộp file (bundle) và inline</strong>: gộp nhiều file JS/CSS thành một, hoặc nhúng thẳng CSS vào HTML, để giảm số request.</li>
         </ul>
+        <p>Ngoài ra, header được gửi lại nguyên văn ở mọi request và <strong>không được nén</strong>. Các header như <code>Cookie</code> hay <code>User-Agent</code> có thể dài hàng trăm byte đến vài KB, lặp lại 100 lần cho 100 request, rất tốn băng thông.</p>
+
+        <div class="diagram">
+          <svg viewBox="0 0 720 350" role="img" aria-label="So sánh cách HTTP/1.1, HTTP/2 và HTTP/3 gửi nhiều request trên một kết nối, và ảnh hưởng khi mất một gói tin">
+            <defs>
+              <marker id="m0h" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">
+                <polygon points="0 0, 10 4, 0 8" fill="#505a68"/>
+              </marker>
+            </defs>
+            <line x1="178" y1="26" x2="630" y2="26" stroke="#505a68" stroke-width="2" marker-end="url(#m0h)"/>
+            <text x="700" y="30" text-anchor="end" font-size="11" font-weight="600" fill="#505a68">thời gian</text>
+
+            <g text-anchor="middle">
+              <text x="90" y="76" font-size="13" font-weight="800" fill="#151515">HTTP/1.1</text>
+              <text x="90" y="92" font-size="10" font-weight="600" fill="#505a68">lần lượt từng request</text>
+              <text x="90" y="164" font-size="13" font-weight="800" fill="#151515">HTTP/2</text>
+              <text x="90" y="180" font-size="10" font-weight="600" fill="#505a68">1 kết nối TCP, xen kẽ</text>
+              <text x="90" y="266" font-size="13" font-weight="800" fill="#151515">HTTP/3</text>
+              <text x="90" y="282" font-size="10" font-weight="600" fill="#505a68">QUIC, stream độc lập</text>
+            </g>
+
+            <rect x="170" y="56" width="530" height="44" rx="8" fill="none" stroke="#151515" stroke-width="2"/>
+            <g font-size="11" font-weight="700" text-anchor="middle" fill="#151515">
+              <rect x="178" y="64" width="150" height="28" rx="6" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
+              <text x="253" y="82">Request A</text>
+              <rect x="336" y="64" width="150" height="28" rx="6" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
+              <text x="411" y="82">Request B</text>
+              <rect x="494" y="64" width="150" height="28" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+              <text x="569" y="82">Request C</text>
+            </g>
+            <text x="435" y="118" text-anchor="middle" font-size="11" font-weight="600" fill="#505a68">B phải chờ A xong, C phải chờ B xong</text>
+
+            <rect x="170" y="144" width="530" height="44" rx="8" fill="none" stroke="#151515" stroke-width="2"/>
+            <g font-size="11" font-weight="700" text-anchor="middle">
+              <rect x="178" y="152" width="40" height="28" rx="5" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
+              <text x="198" y="170" fill="#151515">A</text>
+              <rect x="224" y="152" width="40" height="28" rx="5" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
+              <text x="244" y="170" fill="#151515">B</text>
+              <rect x="270" y="152" width="40" height="28" rx="5" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+              <text x="290" y="170" fill="#151515">C</text>
+              <rect x="316" y="152" width="40" height="28" rx="5" fill="#fecaca" stroke="#b91c1c" stroke-width="1.5"/>
+              <text x="336" y="170" fill="#b91c1c">✕</text>
+              <rect x="362" y="152" width="40" height="28" rx="5" fill="#eef0f3" stroke="#9aa3ae" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <text x="382" y="170" font-size="10" fill="#505a68">chờ</text>
+              <rect x="408" y="152" width="40" height="28" rx="5" fill="#eef0f3" stroke="#9aa3ae" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <text x="428" y="170" font-size="10" fill="#505a68">chờ</text>
+              <rect x="454" y="152" width="40" height="28" rx="5" fill="#eef0f3" stroke="#9aa3ae" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <text x="474" y="170" font-size="10" fill="#505a68">chờ</text>
+              <rect x="500" y="152" width="40" height="28" rx="5" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
+              <text x="520" y="170" fill="#151515">A</text>
+              <rect x="546" y="152" width="40" height="28" rx="5" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
+              <text x="566" y="170" fill="#151515">B</text>
+              <rect x="592" y="152" width="40" height="28" rx="5" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+              <text x="612" y="170" fill="#151515">C</text>
+            </g>
+            <text x="435" y="206" text-anchor="middle" font-size="11" font-weight="600" fill="#505a68">Mất 1 gói của A → gói của B, C đã tới vẫn phải chờ A được gửi lại</text>
+
+            <rect x="170" y="226" width="530" height="86" rx="8" fill="none" stroke="#151515" stroke-width="2"/>
+            <g font-size="11" font-weight="700" text-anchor="middle">
+              <rect x="178" y="234" width="40" height="20" rx="4" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
+              <text x="198" y="248" fill="#151515">A</text>
+              <rect x="224" y="234" width="40" height="20" rx="4" fill="#fecaca" stroke="#b91c1c" stroke-width="1.5"/>
+              <text x="244" y="248" fill="#b91c1c">✕</text>
+              <rect x="270" y="234" width="40" height="20" rx="4" fill="#eef0f3" stroke="#9aa3ae" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <text x="290" y="248" font-size="10" fill="#505a68">chờ</text>
+              <rect x="316" y="234" width="40" height="20" rx="4" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
+              <text x="336" y="248" fill="#151515">A</text>
+              <rect x="362" y="234" width="40" height="20" rx="4" fill="#e9f0fc" stroke="#151515" stroke-width="1.5"/>
+              <text x="382" y="248" fill="#151515">A</text>
+
+              <rect x="178" y="260" width="40" height="20" rx="4" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
+              <text x="198" y="274" fill="#151515">B</text>
+              <rect x="224" y="260" width="40" height="20" rx="4" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
+              <text x="244" y="274" fill="#151515">B</text>
+              <rect x="270" y="260" width="40" height="20" rx="4" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
+              <text x="290" y="274" fill="#151515">B</text>
+              <rect x="316" y="260" width="40" height="20" rx="4" fill="#f4d77c" stroke="#151515" stroke-width="1.5"/>
+              <text x="336" y="274" fill="#151515">B</text>
+
+              <rect x="178" y="286" width="40" height="20" rx="4" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+              <text x="198" y="300" fill="#151515">C</text>
+              <rect x="224" y="286" width="40" height="20" rx="4" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+              <text x="244" y="300" fill="#151515">C</text>
+              <rect x="270" y="286" width="40" height="20" rx="4" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+              <text x="290" y="300" fill="#151515">C</text>
+              <rect x="316" y="286" width="40" height="20" rx="4" fill="#dcfce7" stroke="#151515" stroke-width="1.5"/>
+              <text x="336" y="300" fill="#151515">C</text>
+            </g>
+            <text x="435" y="334" text-anchor="middle" font-size="11" font-weight="600" fill="#505a68">Mất gói của A chỉ làm chậm stream A, còn B và C vẫn chạy tiếp</text>
+          </svg>
+          <div class="diagram-cap">Hình 0.2 — Ba cách gửi request A, B, C. Ô đỏ là gói tin bị mất trên đường, ô xám là dữ liệu đã tới nhưng phải chờ.</div>
+        </div>
 
         <h3>HTTP/2 sửa gì?</h3>
         <ul class="list-bullet">
-          <li><span class="kw">Multiplexing</span>: nhiều stream trên một kết nối TCP.</li>
-          <li><span class="kw">HPACK</span>: nén header.</li>
-          <li><span class="kw">Server push</span>: server chủ động đẩy tài nguyên (nay ít dùng).</li>
-          <li><strong>Vấn đề còn lại:</strong> một gói TCP mất → toàn bộ stream bị chặn (TCP head-of-line blocking).</li>
+          <li><span class="kw">Multiplexing</span> (ghép kênh): mỗi request và response được cắt thành nhiều mảnh nhỏ (frame), và các mảnh của nhiều request được gửi <strong>xen kẽ trên cùng một kết nối</strong>. Mỗi request là một <em>stream</em> riêng, nên response nào xong trước thì trả trước. Một kết nối giờ làm được việc của nhiều kết nối, và các mẹo như domain sharding hay sprite không còn cần thiết.</li>
+          <li><span class="kw">HPACK</span> (nén header): client và server cùng ghi nhớ những header đã gửi. Lần sau, thay vì gửi lại cả chuỗi <code>Cookie</code> dài, chỉ cần gửi "giống header số 62 lúc nãy". Header thường nhỏ đi rất nhiều.</li>
+          <li><span class="kw">Server push</span>: cho phép server gửi trước file mà nó đoán client sẽ cần. Trên thực tế, tính năng này khó dùng đúng và hay gửi thừa, nên Chrome đã gỡ bỏ nó từ năm 2022. Cách thay thế hiện nay là <code>103 Early Hints</code>: server báo sớm cho trình duyệt biết nên tải gì, và trình duyệt tự quyết định.</li>
         </ul>
+        <p><strong>Vấn đề còn lại:</strong> HTTP/2 vẫn chạy trên TCP, và TCP cam kết giao dữ liệu đúng thứ tự. Nếu một gói tin bị mất, <em>mọi</em> stream trên kết nối đó phải chờ gói ấy được gửi lại, dù dữ liệu của chúng đã tới nơi (hàng thứ hai trong Hình 0.2). Head-of-line blocking chỉ chuyển từ tầng HTTP xuống tầng TCP. Trên mạng ổn định thì ít khi gặp, nhưng trên mạng di động hay rớt gói, HTTP/2 có thể còn chậm hơn HTTP/1.1 với 6 kết nối.</p>
 
         <h3>HTTP/3 sửa gì?</h3>
-        <p>HTTP/3 chạy trên <span class="kw">QUIC</span> (trên UDP). Mỗi stream độc lập ở tầng transport, nên mất gói chỉ ảnh hưởng stream đó. Thêm vào đó handshake gộp với TLS 1.3, giảm còn 1 RTT (hoặc 0-RTT).</p>
+        <p>HTTP/3 bỏ TCP và chạy trên <span class="kw">QUIC</span>, một giao thức transport mới chạy trên UDP (bài 0.1). QUIC tự làm phần "đảm bảo tới nơi, đúng thứ tự", nhưng làm <strong>riêng cho từng stream</strong>:</p>
+        <ul class="list-bullet">
+          <li><strong>Không còn head-of-line blocking giữa các stream:</strong> mất gói của stream A chỉ làm chậm A, còn B và C chạy tiếp (hàng thứ ba trong Hình 0.2).</li>
+          <li><strong>Kết nối nhanh hơn:</strong> bước bắt tay của QUIC gộp chung với TLS 1.3, chỉ tốn 1 RTT thay vì 2. Nếu client từng kết nối tới server trước đó, có thể gửi dữ liệu ngay (0 RTT).</li>
+          <li><strong>Không mất kết nối khi đổi mạng:</strong> kết nối TCP gắn với địa chỉ IP, nên khi điện thoại chuyển từ Wi-Fi sang 4G, kết nối bị đứt và phải bắt tay lại từ đầu. QUIC nhận diện kết nối bằng một mã riêng (connection ID), nên kết nối vẫn tiếp tục dù IP thay đổi.</li>
+          <li><span class="kw">QPACK</span>: phiên bản của HPACK được điều chỉnh để chạy được khi các stream không còn đi theo thứ tự.</li>
+        </ul>
 
         <div class="table-wrap">
           <table>
             <thead><tr><th></th><th>HTTP/1.1</th><th>HTTP/2</th><th>HTTP/3</th></tr></thead>
             <tbody>
-              <tr><td>Transport</td><td>TCP</td><td>TCP</td><td>QUIC/UDP</td></tr>
-              <tr><td>Multiplexing</td><td>Không (pipelining hỏng)</td><td>Có, nhưng bị chặn bởi TCP</td><td>Có, độc lập hoàn toàn</td></tr>
-              <tr><td>Header compression</td><td>Không</td><td>HPACK</td><td>QPACK</td></tr>
-              <tr><td>Handshake</td><td>TCP + TLS = 2-3 RTT</td><td>2-3 RTT</td><td>1 RTT / 0 RTT</td></tr>
-              <tr><td>Khi nào dùng</td><td>Legacy, nội bộ đơn giản</td><td>Mặc định web hiện nay</td><td>Mobile, mạng yếu, CDN lớn</td></tr>
+              <tr><td>Chạy trên</td><td>TCP</td><td>TCP</td><td>QUIC (trên UDP)</td></tr>
+              <tr><td>Nhiều request trên một kết nối</td><td>Có, nhưng lần lượt từng cái</td><td>Có, xen kẽ (multiplexing)</td><td>Có, xen kẽ</td></tr>
+              <tr><td>Head-of-line blocking</td><td>Có, ở tầng HTTP</td><td>Có, ở tầng TCP khi mất gói</td><td>Không giữa các stream</td></tr>
+              <tr><td>Nén header</td><td>Không</td><td>HPACK</td><td>QPACK</td></tr>
+              <tr><td>Bắt tay (kèm TLS)</td><td>TCP 1 RTT + TLS 1.3 1 RTT = 2 RTT (TLS 1.2 thì 3 RTT)</td><td>Như HTTP/1.1</td><td>1 RTT, hoặc 0 RTT nếu từng kết nối</td></tr>
+              <tr><td>Bắt buộc HTTPS</td><td>Không</td><td>Trên thực tế có (trình duyệt chỉ hỗ trợ HTTP/2 qua HTTPS)</td><td>Có (TLS là một phần của QUIC)</td></tr>
+              <tr><td>Phù hợp nhất</td><td>Hệ thống cũ, gọi nội bộ đơn giản</td><td>Lựa chọn an toàn cho hầu hết web và API</td><td>Người dùng di động, mạng chập chờn</td></tr>
             </tbody>
           </table>
+        </div>
+
+        <h3>Trong thực tế, bạn chọn phiên bản nào?</h3>
+        <p>Thường bạn không phải chọn cho từng request. Trình duyệt và server <strong>tự thoả thuận</strong> phiên bản cao nhất mà cả hai cùng hỗ trợ, và tự lùi về phiên bản cũ hơn nếu cần. Việc của bạn là bật HTTP/2 và HTTP/3 ở nơi đón request từ người dùng, thường là <strong>CDN hoặc load balancer</strong>. Các CDN lớn đều đã hỗ trợ cả hai.</p>
+        <ul class="list-bullet">
+          <li>Với HTTP/3, lần truy cập đầu tiên thường vẫn đi bằng HTTP/2. Server trả về header <code>Alt-Svc</code> để báo "tôi hỗ trợ HTTP/3", và từ lần sau trình duyệt mới chuyển sang.</li>
+          <li>Phía sau load balancer, trong cùng data center, kết nối tới app server vẫn hay dùng HTTP/1.1. RTT ở đó dưới 1&nbsp;ms và mạng hầu như không rớt gói, nên lợi ích của HTTP/2, HTTP/3 không đáng kể.</li>
+          <li>Muốn xem một trang đang dùng phiên bản nào, mở DevTools (F12), vào tab <strong>Network</strong>, bấm chuột phải vào tiêu đề cột và bật cột <strong>Protocol</strong>. Bạn sẽ thấy <code>http/1.1</code>, <code>h2</code> (HTTP/2) hoặc <code>h3</code> (HTTP/3).</li>
+        </ul>
+
+        <div class="callout callout-note">
+          <div class="callout-ico">∑</div>
+          <div class="callout-body">
+            <div class="callout-title">HTTP không tự đẩy dữ liệu cho client</div>
+            <p>Dù là phiên bản nào, HTTP vẫn theo mô hình "client hỏi, server trả lời". Server không tự gửi tin nhắn mới cho client nếu client không hỏi. Những tính năng cần server chủ động đẩy dữ liệu, như chat hay thông báo realtime, phải dùng thêm <span class="kw">WebSocket</span> hoặc <span class="kw">SSE</span> (Server-Sent Events). Hai kỹ thuật này được bàn kỹ ở bài 5.5 (Chat System).</p>
+          </div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Câu hỏi phỏng vấn hay gặp</div>
-            <p>"Tại sao HTTP/2 không cần domain sharding nữa?" → Vì multiplexing cho phép nhiều request trên 1 kết nối, và sharding lại làm mất lợi ích của connection reuse + HPACK.</p>
+            <p>"Tại sao HTTP/2 không cần domain sharding nữa?" → Domain sharding sinh ra để mở thêm kết nối, vì HTTP/1.1 chỉ chạy được một request mỗi lúc trên một kết nối. HTTP/2 đã chạy được nhiều request song song trên một kết nối nhờ multiplexing. Lúc này sharding còn gây hại: mỗi tên miền mới tốn thêm DNS lookup, TCP và TLS handshake, và bảng nén HPACK không dùng chung được giữa các kết nối.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>HTTP/1.1: một kết nối chỉ chạy một request mỗi lúc, nên trình duyệt mở tới 6 kết nối và dev phải dùng nhiều mẹo để giảm số request.</li>
+              <li>HTTP/2: nhiều request xen kẽ trên một kết nối và có nén header, nhưng vẫn bị TCP chặn khi mất gói.</li>
+              <li>HTTP/3: chạy trên QUIC/UDP, mất gói không ảnh hưởng stream khác, bắt tay nhanh hơn và giữ được kết nối khi đổi mạng.</li>
+              <li>Trong thực tế: bật HTTP/2 và HTTP/3 ở CDN hoặc load balancer, để trình duyệt tự chọn.</li>
+            </ul>
           </div>
         </div>
