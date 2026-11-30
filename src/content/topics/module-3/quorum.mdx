@@ -1,93 +1,112 @@
 ---
 title: "Quorum R + W > N — toán học của tính nhất quán"
-description: "Đây là công thức ngắn nhất trong toàn bộ system design nhưng giải thích được vì sao Cassandra cho bạn chọn giữa nhanh và đúng, và vì sao DynamoDB có \"strongly consistent read\" với giá gấp đôi."
+description: "Khi dữ liệu có N bản sao, ghi vào W bản và đọc từ R bản. Nếu R + W > N thì lần đọc luôn chạm ít nhất một bản đã có dữ liệu mới. Công thức ngắn này giải thích vì sao Cassandra cho bạn chọn giữa nhanh và đúng."
 module: 3
 order: 6
 num: "3.6"
 sectionId: "quorum"
 ---
-<p>Đây là công thức ngắn nhất trong toàn bộ system design nhưng giải thích được vì sao Cassandra cho bạn chọn giữa nhanh và đúng, và vì sao DynamoDB có "strongly consistent read" với giá gấp đôi.</p>
+<p>Trong các hệ thống không có leader (bài 3.4) như Cassandra, mỗi dữ liệu có N bản sao trên N node, và client ghi hay đọc trực tiếp với nhiều node cùng lúc. Câu hỏi: phải ghi vào bao nhiêu node, và đọc từ bao nhiêu node, thì chắc chắn đọc được dữ liệu mới nhất? Câu trả lời là một công thức rất ngắn nhưng giải thích được vì sao Cassandra cho bạn chọn giữa nhanh và đúng cho từng truy vấn.</p>
 
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
             <div class="callout-title">Công thức</div>
-            <p>Với <strong>N</strong> replica, ghi vào <strong>W</strong> node, đọc từ <strong>R</strong> node. Nếu <strong>R + W &gt; N</strong> thì tập node đọc và tập node ghi <em>luôn giao nhau ít nhất 1 node</em>, và node đó đã thấy bản ghi mới nhất. Với N=3: W=2, R=2 → 4 &gt; 3 ✓.</p>
+            <p>Dữ liệu có <strong>N</strong> bản sao. Mỗi lần ghi được coi là thành công khi <strong>W</strong> node xác nhận. Mỗi lần đọc hỏi <strong>R</strong> node rồi lấy bản mới nhất trong các câu trả lời. Nếu <strong>R + W &gt; N</strong> thì nhóm node được đọc và nhóm node đã ghi <em>luôn có ít nhất 1 node chung</em>, và node chung đó có dữ liệu mới. Ví dụ N = 3, W = 2, R = 2: 2 + 2 = 4 &gt; 3.</p>
           </div>
         </div>
+        <p>Vì sao? Có 3 node A, B, C. Lần ghi đã vào 2 node, chỉ còn 1 node có thể chưa có dữ liệu mới. Lần đọc hỏi 2 node, nên không thể nào cả hai đều là node chưa có, vì chỉ có một node như vậy. Giống như phát phiếu cho 3 người: 2 người đã nghe tin mới, bạn hỏi bất kỳ 2 người thì chắc chắn có ít nhất 1 người đã nghe.</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 320" role="img" aria-label="Minh hoạ quorum với N bằng 3, W bằng 2, R bằng 2 và phần giao nhau chứa bản ghi mới nhất">
-            <defs>
-              <marker id="m3f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
-              </marker>
-            </defs>
+          <svg viewBox="0 0 760 300" role="img" aria-label="Quorum với N bằng 3: lần ghi vào node A và B, lần đọc từ node B và C, node B nằm ở cả hai nhóm và có bản mới nhất">
             <circle cx="200" cy="150" r="102" fill="#e9f0fc" fill-opacity="0.75" stroke="#5294ff" stroke-width="2"/>
-            <circle cx="330" cy="150" r="102" fill="#fef3c7" fill-opacity="0.75" stroke="#f4d77c" stroke-width="2"/>
+            <circle cx="320" cy="150" r="102" fill="#fef3c7" fill-opacity="0.75" stroke="#f4d77c" stroke-width="2"/>
 
-            <text x="126" y="60" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#5294ff">Tập ghi (W=2)</text>
-            <text x="344" y="60" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#b45309">Tập đọc (R=2)</text>
-            <text x="238" y="132" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">GIAO</text>
-            <text x="238" y="150" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">≥ 1 node</text>
-            <text x="238" y="168" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">có bản mới</text>
+            <text x="120" y="38" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#5294ff">Nhóm ghi (W = 2)</text>
+            <text x="300" y="38" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#b45309">Nhóm đọc (R = 2)</text>
 
-            <circle cx="150" cy="118" r="19" fill="#5294ff" stroke="#151515" stroke-width="2"/>
-            <text x="150" y="124" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#fff">R1</text>
-            <circle cx="164" cy="196" r="19" fill="#5294ff" stroke="#151515" stroke-width="2"/>
-            <text x="164" y="202" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#fff">R2</text>
-            <circle cx="300" cy="118" r="19" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="300" y="124" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#151515">R3</text>
-            <circle cx="372" cy="196" r="19" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="372" y="202" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#151515">R4</text>
+            <circle cx="150" cy="150" r="22" fill="#5294ff" stroke="#151515" stroke-width="2"/>
+            <text x="150" y="156" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#fff">A</text>
+            <text x="150" y="192" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="700" fill="#151515">bản mới v2</text>
 
-            <rect x="470" y="34" width="272" height="242" rx="10" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="488" y="58" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Bốn cấu hình thực dụng</text>
-            <text x="488" y="84" font-family="JetBrains Mono, monospace" font-size="10" fill="#10b981">W=2,R=2  → strong, cân bằng</text>
-            <text x="488" y="104" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">R+W=4 &gt; 3 ✓ đọc thấy bản mới</text>
-            <text x="488" y="130" font-family="JetBrains Mono, monospace" font-size="10" fill="#ef4444">W=1,R=1  → nhanh nhất, có thể cũ</text>
-            <text x="488" y="150" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">R+W=2 ≤ 3 ✗ có thể đọc bản cũ</text>
-            <text x="488" y="176" font-family="JetBrains Mono, monospace" font-size="10" fill="#fb923c">W=3,R=1  → ghi chậm, đọc nhanh</text>
-            <text x="488" y="196" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">R+W=4 ✓ nhưng 1 node chết là tắc ghi</text>
-            <text x="488" y="222" font-family="JetBrains Mono, monospace" font-size="10" fill="#8c4fff">W=1,R=3  → ghi nhanh, đọc đắt</text>
-            <text x="488" y="242" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">R+W=4 ✓ tốt cho write-heavy</text>
-            <text x="488" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#8b95a3">Riêng W=3,R=1: mất 1 node → ghi fail</text>
+            <circle cx="260" cy="150" r="22" fill="#10b981" stroke="#151515" stroke-width="2"/>
+            <text x="260" y="156" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#fff">B</text>
+            <text x="260" y="192" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="700" fill="#151515">bản mới v2</text>
+            <text x="260" y="208" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#10b981">node chung</text>
 
-            <text x="20" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#8b95a3">Hình vẽ: N=3 thực tế nhưng minh hoạ tập giao của 2 quần thể 2 node</text>
+            <circle cx="370" cy="150" r="22" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="370" y="156" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#151515">C</text>
+            <text x="370" y="192" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="700" fill="#151515">bản cũ v1</text>
+
+            <text x="260" y="284" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="600" fill="#505a68">Đọc B và C → nhận v2 và v1 → chọn bản mới hơn: v2</text>
+
+            <rect x="470" y="30" width="272" height="246" rx="10" fill="#fff" stroke="#151515" stroke-width="2"/>
+            <text x="488" y="54" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Bốn cấu hình với N = 3</text>
+            <text x="488" y="82" font-family="JetBrains Mono, monospace" font-size="10" fill="#10b981">W=2, R=2 → cân bằng</text>
+            <text x="488" y="100" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">4 &gt; 3 ✓ chịu được 1 node hỏng</text>
+            <text x="488" y="128" font-family="JetBrains Mono, monospace" font-size="10" fill="#ef4444">W=1, R=1 → nhanh nhất</text>
+            <text x="488" y="146" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">2 ≤ 3 ✗ có thể đọc bản cũ</text>
+            <text x="488" y="174" font-family="JetBrains Mono, monospace" font-size="10" fill="#c2410c">W=3, R=1 → đọc nhanh</text>
+            <text x="488" y="192" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">4 &gt; 3 ✓ nhưng 1 node hỏng là</text>
+            <text x="488" y="208" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">không ghi được</text>
+            <text x="488" y="236" font-family="JetBrains Mono, monospace" font-size="10" fill="#8c4fff">W=1, R=3 → ghi nhanh</text>
+            <text x="488" y="254" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">4 &gt; 3 ✓ nhưng 1 node hỏng là</text>
+            <text x="488" y="270" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">không đọc được</text>
           </svg>
-          <div class="diagram-cap">Hình 3.6 — Quorum không phải "đa số", nó là điều kiện giao nhau</div>
+          <div class="diagram-cap">Hình 3.6 — Quorum là điều kiện giao nhau: với N = 3, ghi vào 2 node và đọc từ 2 node thì luôn có ít nhất một node chung đã có bản mới.</div>
         </div>
 
-        <h3>Đọc sửa (read repair) và vì sao quorum không đủ</h3>
-        <p>Quorum đảm bảo bạn <em>thấy</em> bản mới nhất ở ít nhất một node, nhưng node khác vẫn giữ bản cũ. Nếu không sửa, dữ liệu phân kỳ vĩnh viễn và lần đọc sau với R nhỏ hơn có thể trả bản cũ.</p>
+        <p>Cassandra cho bạn chọn mức này cho từng truy vấn qua <em>consistency level</em>: <code>ONE</code> (1 node), <code>QUORUM</code> (quá nửa số bản sao), <code>ALL</code> (mọi bản sao). Ghi và đọc cùng dùng <code>QUORUM</code> là cấu hình phổ biến nhất khi cần đọc được dữ liệu mới.</p>
+
+        <h3>Sửa các bản sao bị lệch</h3>
+        <p>Quorum đảm bảo lần đọc <em>thấy</em> bản mới ở ít nhất một node, nhưng các node khác vẫn có thể giữ bản cũ. Nếu không sửa, các bản sao lệch nhau mãi, và lần đọc sau với R nhỏ hơn có thể trả bản cũ. Có bốn cơ chế sửa:</p>
         <ul class="list-bullet">
-          <li><span class="kw">Read repair (blocking):</span> client đọc R node, phát hiện version lệch, ghi bản mới trở lại các node cũ <em>trước khi</em> trả kết quả. Nhất quán hơn nhưng chậm hơn.</li>
-          <li><span class="kw">Read repair (background):</span> trả kết quả ngay, gửi sửa nền. Nhanh, nhưng cửa sổ bất nhất quán còn tồn tại.</li>
-          <li><span class="kw">Anti-entropy repair:</span> tiến trình định kỳ (Merkle tree) so sánh toàn bộ dữ liệu giữa các replica. Tốn I/O, chạy hàng tuần. Đây là lưới an toàn cuối cùng — Cassandra gọi là <code>nodetool repair</code>.</li>
-          <li><span class="kw-y">Hinted handoff:</span> node đích down thì node điều phối giữ "hint" (bản ghi tạm + thời hạn) và gửi lại khi node sống. Giúp W không thất bại khi có node tạm chết.</li>
+          <li><span class="kw">Read repair, chờ sửa xong:</span> khi đọc, node điều phối phát hiện các bản sao lệch phiên bản, ghi bản mới vào các node cũ <em>rồi mới</em> trả kết quả. Nhất quán hơn nhưng chậm hơn.</li>
+          <li><span class="kw">Read repair chạy nền:</span> trả kết quả ngay, việc sửa làm ở phía sau. Nhanh hơn, nhưng vẫn còn một khoảng thời gian các bản sao lệch nhau.</li>
+          <li><span class="kw">Anti-entropy repair:</span> một tiến trình định kỳ so sánh toàn bộ dữ liệu giữa các bản sao (dùng Merkle tree để chỉ so phần khác nhau) và sửa chỗ lệch. Tốn I/O, thường chạy vài ngày một lần. Đây là lưới an toàn cuối cùng; trong Cassandra là lệnh <code>nodetool repair</code>.</li>
+          <li><span class="kw-y">Hinted handoff:</span> khi node đích tạm thời hỏng, node điều phối giữ lại một "lời nhắn" (hint) chứa lệnh ghi, và gửi lại khi node đó sống lại.</li>
         </ul>
 
-        <h3>Sloppy quorum và con dao hai lưỡi</h3>
-        <p>Khi một node trong N node được chỉ định bị down, hệ thống "sloppy" ghi vào node dự phòng ngoài tập N để vẫn đạt W. Ưu điểm: <span class="kw-g">luôn ghi được</span> (availability cao). Nhược điểm: <span class="kw-r">R + W &gt; N không còn đảm bảo</span>, vì bản mới có thể nằm ngoài tập đọc. Đây là lý do DynamoDB phân biệt <em>eventually consistent read</em> (rẻ, R=1) với <em>strongly consistent read</em> (đắt gấp đôi, đọc từ leader của partition) — chứ không chỉ là "đọc nhiều node hơn".</p>
+        <h3>R + W &gt; N vẫn chưa phải tuyệt đối</h3>
+        <p>Công thức đảm bảo đọc được bản mới trong điều kiện bình thường, nhưng vẫn có những trường hợp ngoại lệ:</p>
+        <ul class="list-bullet">
+          <li><strong>Sloppy quorum:</strong> một số hệ thống, khi vài node trong nhóm N bị hỏng, tạm ghi sang node khác ngoài nhóm để vẫn đủ W. Ưu điểm là <span class="kw-g">luôn ghi được</span>. Nhược điểm là <span class="kw-r">R + W &gt; N không còn đảm bảo</span>, vì bản mới có thể nằm ở node ngoài nhóm mà lần đọc không hỏi tới.</li>
+          <li><strong>Ghi thất bại một nửa:</strong> lần ghi chỉ thành công ở 1 node rồi bị báo lỗi, nhưng bản ghi đó không được xoá đi, nên lần đọc sau có thể thấy hoặc không thấy nó.</li>
+          <li><strong>Hai lần ghi đồng thời:</strong> phải quyết định bản nào thắng (xem phần dưới).</li>
+        </ul>
+        <p>Vì vậy, nếu thật sự cần nhất quán mạnh, các hệ thống thường dùng một leader cho mỗi partition kết hợp đồng thuận (bài 4.3). DynamoDB của AWS làm vậy: mỗi partition có một leader và các bản sao ở 3 vùng sẵn sàng; đọc <em>eventually consistent</em> có thể rơi vào bất kỳ bản sao nào nên rẻ hơn, còn đọc <em>strongly consistent</em> đi tới leader nên tốn gấp đôi chi phí đọc.</p>
 
-        <h3>Last-write-wins và sự thật khó chịu về đồng hồ</h3>
-        <p>Multi-leader và leaderless buộc phải giải quyết xung đột. Cách phổ biến nhất là <span class="kw-r">Last-Write-Wins bằng timestamp</span> — và nó <strong>mất dữ liệu một cách âm thầm</strong>. Hai client ghi gần như đồng thời, đồng hồ hai node lệch 50ms, bản ghi "thắng" có thể là bản cũ hơn về mặt logic. Bản ghi kia biến mất không dấu vết.</p>
+        <h3>Xung đột ghi và sự thật khó chịu về đồng hồ</h3>
+        <p>Hệ thống nhiều leader hoặc không leader phải giải quyết chuyện hai lần ghi cùng sửa một dữ liệu. Cách phổ biến nhất là <span class="kw-r">last-write-wins</span> (LWW): giữ bản có timestamp lớn hơn. Như bài 0.8 đã chỉ ra, cách này <strong>âm thầm làm mất dữ liệu</strong>: đồng hồ các node lệch nhau vài chục ms là đủ để bản "thắng" thực ra là bản cũ hơn, còn bản kia biến mất không để lại dấu vết.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Cách giải quyết xung đột</th><th>Mất dữ liệu?</th><th>Khi nào dùng</th></tr></thead>
+            <thead><tr><th>Cách giải quyết xung đột</th><th>Có mất dữ liệu?</th><th>Khi nào dùng</th></tr></thead>
             <tbody>
-              <tr><td><strong>LWW (timestamp)</strong></td><td>Có — bản thua bị xoá</td><td>Dữ liệu "ghi đè" tự nhiên: last seen, status, cache</td></tr>
-              <tr><td><strong>Version vector / Dotted version</strong></td><td>Không — trả cả hai bản cho app</td><td>Giỏ hàng, tài liệu cộng tác; app phải merge được</td></tr>
-              <tr><td><strong>CRDT</strong></td><td>Không — merge tự động, giao hoán</td><td>Counter (G-Counter), set (OR-Set), text (RGA)</td></tr>
-              <tr><td><strong>Single-leader cho entity đó</strong></td><td>Không — không có xung đột</td><td>Mọi thứ cần ACID; đơn giản nhất, luôn là lựa chọn đầu tiên</td></tr>
+              <tr><td><strong>LWW theo timestamp</strong></td><td>Có, bản thua bị bỏ</td><td>Dữ liệu vốn chỉ cần giá trị mới nhất: lần truy cập cuối, trạng thái online, cache</td></tr>
+              <tr><td><strong>Version vector</strong> (bài 0.8)</td><td>Không, trả cả hai bản cho ứng dụng tự gộp</td><td>Giỏ hàng, tài liệu cộng tác; ứng dụng phải biết cách gộp</td></tr>
+              <tr><td><strong>CRDT</strong></td><td>Không, cấu trúc dữ liệu tự gộp được theo bất kỳ thứ tự nào</td><td>Bộ đếm (G-Counter), tập hợp (OR-Set), văn bản cùng soạn (RGA)</td></tr>
+              <tr><td><strong>Một leader cho dữ liệu đó</strong></td><td>Không, vì không có xung đột</td><td>Mọi thứ cần ACID; đơn giản nhất, nên là lựa chọn đầu tiên</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Đừng bao giờ dùng timestamp của client</div>
-            <p>Nếu xung đột được giải quyết bằng <code>updated_at</code> do client gửi lên, một client có đồng hồ nhanh (hoặc cố tình) sẽ luôn thắng mọi ghi. Đây là lỗ hổng bảo mật, không chỉ là bug dữ liệu. Luôn dùng timestamp do server/coordinator gán, hoặc tốt hơn là Hybrid Logical Clock (HLC) — kết hợp vật lý và logic để giữ thứ tự nhân quả. CockroachDB dùng HLC; nó vẫn cần "clock skew uncertainty interval" và đôi khi phải restart transaction khi phát hiện lệch quá ngưỡng.</p>
+            <div class="callout-title">Đừng bao giờ dùng timestamp do client gửi lên</div>
+            <p>Nếu xung đột được giải quyết bằng <code>updated_at</code> mà client gửi lên, một client có đồng hồ chạy nhanh, hoặc cố tình gửi thời gian ở tương lai, sẽ thắng mọi lần ghi. Đây là lỗ hổng bảo mật, không chỉ là bug dữ liệu. Hãy dùng timestamp do server gán, hoặc tốt hơn là Hybrid Logical Clock (HLC, bài 0.8). CockroachDB dùng HLC, nhưng vẫn phải tính tới một khoảng sai số đồng hồ, và đôi khi phải chạy lại transaction khi phát hiện thứ tự không chắc chắn.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>R + W &gt; N thì nhóm đọc và nhóm ghi luôn có node chung, nên đọc thấy bản mới. Với N = 3, W = 2, R = 2 là cân bằng nhất.</li>
+              <li>W hoặc R bằng N thì nhanh ở một phía, nhưng một node hỏng là phía kia không chạy được.</li>
+              <li>Read repair, anti-entropy và hinted handoff sửa các bản sao bị lệch. Sloppy quorum và ghi thất bại một nửa làm công thức mất đảm bảo.</li>
+              <li>Last-write-wins mất dữ liệu âm thầm. Cần giữ mọi lần ghi thì dùng version vector, CRDT, hoặc một leader.</li>
+            </ul>
           </div>
         </div>

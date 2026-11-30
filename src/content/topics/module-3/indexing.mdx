@@ -1,15 +1,15 @@
 ---
 title: "Index — thứ quyết định query nhanh hay sập"
-description: "Index là một B+ tree riêng, ánh xạ giá trị cột → vị trí dòng. Không có index, mọi WHERE là full table scan."
+description: "Index giúp database tìm dòng cần thiết mà không phải quét cả bảng, nhưng mỗi index làm chậm thao tác ghi và tốn ổ đĩa. Bài này đi sâu vào composite index, covering index, các loại index và bảy trường hợp index không được dùng."
 module: 3
 order: 3
 num: "3.3"
 sectionId: "indexing"
 ---
-<p>Index là một B+ tree riêng, ánh xạ <em>giá trị cột</em> → <em>vị trí dòng</em>. Không có index, mọi <code>WHERE</code> là full table scan. Nhưng <span class="kw-r">mỗi index làm chậm ghi</span> và tốn disk — nên index là bài toán đánh đổi, không phải "càng nhiều càng tốt".</p>
+<p>Bài 0.5 đã giới thiệu index như mục lục của cuốn danh bạ. Về kỹ thuật, index thường là một B+ tree riêng (bài 3.2), sắp xếp theo <em>giá trị của cột</em> và trỏ tới <em>vị trí dòng</em> trong bảng. Không có index phù hợp, mọi điều kiện <code>WHERE</code> đều phải quét toàn bảng (<span class="kw">full table scan</span>). Nhưng <span class="kw-r">mỗi index làm chậm thao tác ghi</span> và tốn ổ đĩa, nên index là bài toán đánh đổi, không phải càng nhiều càng tốt.</p>
 
-        <h3>Composite index và quy tắc tiền tố trái nhất</h3>
-        <p>Index trên <code>(last_name, first_name, age)</code> được sắp xếp giống như một cuốn danh bạ: trước hết theo <code>last_name</code>, trong cùng <code>last_name</code> thì theo <code>first_name</code>, rồi mới đến <code>age</code>. Hệ quả: bạn <strong>chỉ</strong> tra được khi điều kiện bắt đầu từ cột trái nhất.</p>
+        <h3>Composite index và quy tắc "bắt đầu từ cột trái nhất"</h3>
+        <p>Index trên nhiều cột, ví dụ <code>(last_name, first_name, age)</code>, được sắp xếp giống cuốn danh bạ: trước hết theo <code>last_name</code> (họ), trong cùng họ thì theo <code>first_name</code> (tên), rồi mới tới <code>age</code>. Hệ quả: index <strong>chỉ</strong> giúp được khi điều kiện tìm kiếm bắt đầu từ cột bên trái nhất, gọi là quy tắc <em>leftmost prefix</em>. Biết tên mà không biết họ thì danh bạ sắp theo họ không giúp được gì.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 340" role="img" aria-label="Minh hoạ composite index và quy tắc tiền tố trái nhất với ba truy vấn">
@@ -22,84 +22,98 @@ sectionId: "indexing"
             <text x="185" y="49" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#f4d77c">INDEX (last_name, first_name, age)</text>
 
             <rect x="20" y="80" width="330" height="34" rx="6" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="32" y="102" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">An      | Bình   | 28</text>
+            <text x="32" y="102" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Lê      | Bình   | 28</text>
             <rect x="20" y="118" width="330" height="34" rx="6" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="32" y="140" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">An      | Bình   | 35</text>
+            <text x="32" y="140" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Lê      | Bình   | 35</text>
             <rect x="20" y="156" width="330" height="34" rx="6" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="32" y="178" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">An      | Chi    | 30</text>
+            <text x="32" y="178" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Lê      | Chi    | 30</text>
             <rect x="20" y="194" width="330" height="34" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="32" y="216" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Bình    | An     | 41</text>
+            <text x="32" y="216" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Nguyễn  | An     | 41</text>
             <rect x="20" y="232" width="330" height="34" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="32" y="254" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Bình    | Dũng   | 25</text>
+            <text x="32" y="254" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Nguyễn  | Dũng   | 25</text>
             <rect x="20" y="270" width="330" height="34" rx="6" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="32" y="292" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Cường   | An     | 33</text>
+            <text x="32" y="292" font-family="JetBrains Mono, monospace" font-size="11" fill="#151515">Trần    | An     | 33</text>
 
             <text x="20" y="326" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#8b95a3">Sắp xếp: last_name → first_name → age</text>
 
             <rect x="392" y="20" width="348" height="92" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="408" y="44" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">✓ DÙNG ĐƯỢC INDEX</text>
-            <text x="408" y="66" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE last_name = 'An'</text>
-            <text x="408" y="84" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE last_name = 'An'</text>
+            <text x="408" y="66" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE last_name = 'Lê'</text>
+            <text x="408" y="84" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE last_name = 'Lê'</text>
             <text x="408" y="100" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">  AND first_name = 'Bình'</text>
 
             <rect x="392" y="124" width="348" height="76" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="408" y="148" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">✗ KHÔNG DÙNG ĐƯỢC (full scan)</text>
+            <text x="408" y="148" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">✗ KHÔNG DÙNG ĐƯỢC (quét toàn bảng)</text>
             <text x="408" y="170" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE first_name = 'Bình'</text>
             <text x="408" y="188" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE age = 30</text>
 
             <rect x="392" y="212" width="348" height="92" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="408" y="236" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">~ DÙNG ĐƯỢC MỘT PHẦN</text>
-            <text x="408" y="258" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE last_name = 'An' AND age = 30</text>
+            <text x="408" y="258" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">WHERE last_name = 'Lê' AND age = 30</text>
             <text x="408" y="278" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Chỉ lọc được theo last_name;</text>
-            <text x="408" y="294" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">age phải kiểm tra sau (filter).</text>
+            <text x="408" y="294" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">age phải kiểm tra lại từng dòng.</text>
           </svg>
-          <div class="diagram-cap">Hình 3.3 — Cùng một index, ba truy vấn cho ba kết quả hoàn toàn khác nhau</div>
+          <div class="diagram-cap">Hình 3.3 — Cùng một index (last_name, first_name, age), ba kiểu truy vấn cho ba kết quả khác nhau. Index chỉ giúp được khi điều kiện bắt đầu từ cột bên trái nhất.</div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Thứ tự cột trong composite index</div>
-            <p>Đặt cột dùng cho <strong>đẳng thức</strong> (<code>=</code>) trước, cột dùng cho <strong>range</strong> (<code>&gt;</code>, <code>&lt;</code>, <code>BETWEEN</code>) sau, cột có <strong>selectivity cao</strong> trước. Nhưng quy tắc "trái nhất" quan trọng hơn selectivity: index <code>(status, created_at)</code> dùng được cho <code>WHERE status='open' ORDER BY created_at</code> dù <code>status</code> chỉ có 3 giá trị. Nếu bạn cần cả hai kiểu query, tạo hai index — đó là chuyện bình thường.</p>
+            <p>Quy tắc chung: cột so sánh <strong>bằng</strong> (<code>=</code>) đặt trước, cột so sánh <strong>khoảng</strong> (<code>&gt;</code>, <code>&lt;</code>, <code>BETWEEN</code>) hoặc dùng để sắp xếp đặt sau. Ví dụ index <code>(status, created_at)</code> phục vụ tốt <code>WHERE status = 'open' ORDER BY created_at</code>, dù <code>status</code> chỉ có 3 giá trị: database nhảy thẳng tới nhóm <code>'open'</code>, trong đó dữ liệu đã sắp sẵn theo thời gian. Nếu ứng dụng có hai kiểu truy vấn cần thứ tự cột khác nhau, tạo hai index là chuyện bình thường.</p>
           </div>
         </div>
 
-        <h3>Covering index — đọc mà không cần chạm bảng</h3>
-        <p>Với index thường, engine tìm được vị trí dòng trong index rồi phải <strong>nhảy về bảng chính</strong> (random I/O) để lấy các cột còn lại. Nếu index chứa đủ mọi cột mà query cần, bước nhảy đó biến mất.</p>
+        <h3>Covering index: trả lời mà không cần đọc bảng</h3>
+        <p>Với index thường, database tìm thấy vị trí dòng trong index rồi phải <strong>nhảy sang bảng chính</strong> để lấy các cột còn lại, mỗi lần nhảy là một lần đọc ngẫu nhiên. Nếu index đã chứa đủ mọi cột mà truy vấn cần, bước nhảy đó biến mất. Index như vậy gọi là <span class="kw">covering index</span>.</p>
 
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">SQL</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">-- Query gốc: cần id, email, created_at</span>&#10;<span class="c-key">SELECT</span> id, email, created_at <span class="c-key">FROM</span> users <span class="c-key">WHERE</span> email = <span class="c-str">'a@b.com'</span>;&#10;&#10;<span class="c-com">-- Index thường: index scan (email) + heap fetch để lấy id, created_at</span>&#10;<span class="c-key">CREATE INDEX</span> idx_users_email <span class="c-key">ON</span> users(email);&#10;&#10;<span class="c-com">-- Covering index: mọi cột đã nằm trong index → index-only scan</span>&#10;<span class="c-key">CREATE INDEX</span> idx_users_email_cover <span class="c-key">ON</span> users(email) <span class="c-key">INCLUDE</span> (id, created_at);&#10;&#10;<span class="c-com">-- Kiểm tra: "Index Only Scan" trong output là dấu hiệu tốt</span>&#10;<span class="c-key">EXPLAIN</span> (<span class="c-key">ANALYZE</span>, buffers)&#10;<span class="c-key">SELECT</span> id, email, created_at <span class="c-key">FROM</span> users <span class="c-key">WHERE</span> email = <span class="c-str">'a@b.com'</span>;</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">SQL (PostgreSQL)</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">-- Truy vấn cần: id, email, created_at</span>&#10;<span class="c-key">SELECT</span> id, email, created_at <span class="c-key">FROM</span> users <span class="c-key">WHERE</span> email = <span class="c-str">'a@b.com'</span>;&#10;&#10;<span class="c-com">-- Index thường: tìm email trong index, rồi đọc bảng để lấy id, created_at</span>&#10;<span class="c-key">CREATE INDEX</span> idx_users_email <span class="c-key">ON</span> users(email);&#10;&#10;<span class="c-com">-- Covering index: đính kèm sẵn id, created_at vào index → "Index Only Scan"</span>&#10;<span class="c-key">CREATE INDEX</span> idx_users_email_cover <span class="c-key">ON</span> users(email) <span class="c-key">INCLUDE</span> (id, created_at);&#10;&#10;<span class="c-com">-- Kiểm tra: thấy "Index Only Scan" trong kết quả là đã dùng được</span>&#10;<span class="c-key">EXPLAIN</span> (<span class="c-key">ANALYZE</span>, BUFFERS)&#10;<span class="c-key">SELECT</span> id, email, created_at <span class="c-key">FROM</span> users <span class="c-key">WHERE</span> email = <span class="c-str">'a@b.com'</span>;</code></pre>
         </div>
+        <p>Với PostgreSQL, index-only scan còn cần bảng được <code>VACUUM</code> thường xuyên, để database biết những dòng nào chắc chắn đang hiển thị mà khỏi phải mở bảng kiểm tra lại.</p>
 
-        <h3>Bốn loại index nên biết</h3>
+        <h3>Bốn loại index nên biết (PostgreSQL)</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Loại</th><th>Công dụng</th><th>Ví dụ</th></tr></thead>
             <tbody>
-              <tr><td><strong>B-tree (mặc định)</strong></td><td>Đẳng thức, range, ORDER BY, prefix LIKE</td><td><code>WHERE created_at &gt; now() - interval '7 days'</code></td></tr>
-              <tr><td><strong>Partial index</strong></td><td>Chỉ index một phần bảng — nhỏ, nhanh, ít tốn ghi</td><td><code>CREATE INDEX ... WHERE status = 'pending'</code></td></tr>
-              <tr><td><strong>Hash</strong></td><td>Chỉ đẳng thức; nhỏ hơn B-tree nhưng không range được</td><td><code>WHERE session_id = ?</code> (UUID ngẫu nhiên)</td></tr>
-              <tr><td><strong>GIN / GiST</strong></td><td>Mảng, JSONB, full-text, geo</td><td><code>WHERE tags @&gt; ARRAY['sale']</code></td></tr>
+              <tr><td><strong>B-tree</strong> (mặc định)</td><td>So sánh bằng, khoảng, <code>ORDER BY</code>, <code>LIKE 'abc%'</code></td><td><code>WHERE created_at &gt; now() - interval '7 days'</code></td></tr>
+              <tr><td><strong>Partial index</strong> (index một phần)</td><td>Chỉ index những dòng thoả điều kiện: nhỏ hơn, nhanh hơn, ít tốn khi ghi</td><td><code>CREATE INDEX ... WHERE status = 'pending'</code> khi chỉ 1% đơn đang chờ</td></tr>
+              <tr><td><strong>Hash</strong></td><td>Chỉ so sánh bằng, không dùng được cho khoảng hay sắp xếp. Ít khi cần, B-tree thường đủ</td><td><code>WHERE session_id = ?</code></td></tr>
+              <tr><td><strong>GIN / GiST</strong></td><td>Dữ liệu có nhiều giá trị bên trong: mảng, JSONB, văn bản (full-text), toạ độ bản đồ</td><td><code>WHERE tags @&gt; ARRAY['sale']</code></td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Khi nào index "không chạy" — bảy cái bẫy</h3>
+        <h3>Khi nào index "không chạy": bảy cái bẫy</h3>
         <ol class="list-num">
-          <li><strong>Bọc cột trong function:</strong> <code>WHERE date(created_at) = '2024-01-01'</code> không dùng được index thường. Sửa: <code>WHERE created_at &gt;= '2024-01-01' AND created_at &lt; '2024-01-02'</code>.</li>
-          <li><strong>LIKE bắt đầu bằng %:</strong> <code>LIKE '%abc'</code> không dùng B-tree. Dùng trigram index hoặc search engine.</li>
-          <li><strong>Lệch kiểu dữ liệu:</strong> cột <code>user_id</code> kiểu BIGINT nhưng query so với chuỗi → Postgres có thể cast cột thay vì cast literal.</li>
-          <li><strong>Selectivity quá thấp:</strong> <code>WHERE is_active = true</code> trên bảng 99% true — planner đúng khi chọn full scan.</li>
-          <li><strong>Thống kê cũ:</strong> sau bulk insert, <code>ANALYZE</code> chưa chạy → planner ước lượng sai. Đặt autovacuum đúng.</li>
-          <li><strong>OR trên hai cột khác index:</strong> <code>WHERE a = 1 OR b = 2</code> thường thành bitmap OR hoặc full scan. Cân nhắc hai query + UNION.</li>
-          <li><strong>ORDER BY khác hướng index:</strong> index <code>(a ASC, b ASC)</code> không giúp <code>ORDER BY a ASC, b DESC</code> — trừ khi tạo index đúng chiều.</li>
+          <li><strong>Bọc cột trong hàm:</strong> <code>WHERE date(created_at) = '2026-01-01'</code> không dùng được index trên <code>created_at</code>, vì index sắp theo <code>created_at</code> chứ không theo <code>date(created_at)</code>. Sửa: <code>WHERE created_at &gt;= '2026-01-01' AND created_at &lt; '2026-01-02'</code>, hoặc tạo index trên chính biểu thức <code>date(created_at)</code>.</li>
+          <li><strong>LIKE bắt đầu bằng %:</strong> <code>LIKE '%abc'</code> không dùng được B-tree. Dùng trigram index (<code>pg_trgm</code>) hoặc search engine (bài 2.7).</li>
+          <li><strong>Lệch kiểu dữ liệu:</strong> cột <code>phone</code> kiểu chuỗi nhưng truy vấn so với số, <code>WHERE phone = 912345678</code>. MySQL phải đổi giá trị của <em>từng dòng</em> sang số để so, nên không dùng được index. Luôn so cùng kiểu: <code>WHERE phone = '0912345678'</code>.</li>
+          <li><strong>Điều kiện lọc được quá ít:</strong> <code>WHERE is_active = true</code> trên bảng có 99% dòng là true. Đọc qua index rồi nhảy sang bảng còn chậm hơn quét thẳng, nên database chọn quét toàn bảng là đúng.</li>
+          <li><strong>Thống kê đã cũ:</strong> database chọn cách chạy dựa trên thống kê về dữ liệu. Sau khi nạp một lượng lớn dữ liệu mà chưa chạy <code>ANALYZE</code>, nó có thể ước lượng sai và chọn cách chậm. Cấu hình autovacuum hợp lý, hoặc chạy <code>ANALYZE</code> sau khi nạp.</li>
+          <li><strong>OR trên hai cột có index riêng:</strong> <code>WHERE a = 1 OR b = 2</code> thường phải gộp kết quả của hai index hoặc quét toàn bảng. Cân nhắc viết thành hai truy vấn nối bằng <code>UNION</code>.</li>
+          <li><strong>ORDER BY khác chiều với index:</strong> index <code>(a ASC, b ASC)</code> không giúp <code>ORDER BY a ASC, b DESC</code>. Cần tạo index đúng chiều <code>(a ASC, b DESC)</code>.</li>
         </ol>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Chi phí ghi của index — con số cụ thể</div>
-            <p>Bảng <code>orders</code> có 6 index. Mỗi <code>INSERT</code> phải ghi 1 dòng bảng + 6 mục index = <strong>7 random writes</strong> (trước khi tính WAL). Trên SSD 10k IOPS, throughput ghi lý thuyết ~1.400 insert/s. Bỏ 3 index không dùng, throughput tăng gấp đôi. Trong phỏng vấn, nếu được hỏi "tại sao ghi chậm", hãy kiểm tra số index trước khi đổ lỗi cho disk.</p>
+            <div class="callout-title">Chi phí ghi của index: một ví dụ</div>
+            <p>Bảng <code>orders</code> có 6 index. Mỗi lần <code>INSERT</code> phải ghi 1 dòng vào bảng và 6 mục vào 6 index, tổng cộng 7 chỗ, chưa tính WAL. Trong trường hợp xấu, khi các page đó không nằm sẵn trong RAM, mỗi chỗ là một lần ghi ngẫu nhiên: ổ SSD 10.000 IOPS (thao tác đọc ghi mỗi giây) chỉ cho khoảng 1.400 lần insert mỗi giây. Bỏ 3 index không ai dùng còn 4 chỗ ghi, nhanh lên gần gấp đôi. Khi gặp câu hỏi "vì sao ghi chậm", hãy đếm số index trước khi đổ lỗi cho ổ đĩa. PostgreSQL có view <code>pg_stat_user_indexes</code> cho biết index nào gần như không bao giờ được dùng.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Composite index chỉ dùng được khi điều kiện bắt đầu từ cột trái nhất. Cột so sánh bằng đặt trước, cột khoảng hoặc sắp xếp đặt sau.</li>
+              <li>Covering index chứa đủ cột cho truy vấn, nên không phải đọc bảng chính.</li>
+              <li>Bọc cột trong hàm, <code>LIKE '%x'</code>, lệch kiểu dữ liệu, thống kê cũ đều làm index không được dùng. Kiểm tra bằng <code>EXPLAIN</code>.</li>
+              <li>Mỗi index làm chậm ghi. Xoá index không dùng.</li>
+            </ul>
           </div>
         </div>

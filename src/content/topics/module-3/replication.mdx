@@ -1,35 +1,42 @@
 ---
 title: "Replication — nhân bản dữ liệu và cái giá của độ trễ"
-description: "Replication giải ba bài toán cùng lúc: sẵn sàng cao (node chết vẫn còn bản khác), scale đọc (nhiều replica cùng phục vụ), và giảm latency địa lý (replica gần user)."
+description: "Replication là giữ nhiều bản sao của cùng dữ liệu trên nhiều máy: một máy hỏng vẫn còn bản khác, nhiều bản cùng phục vụ đọc, và bản sao đặt gần người dùng. Cái giá là các bản sao có lúc chưa khớp nhau, gọi là replication lag."
 module: 3
 order: 4
 num: "3.4"
 sectionId: "replication"
 ---
-<p>Replication giải ba bài toán cùng lúc: <span class="kw">sẵn sàng cao</span> (node chết vẫn còn bản khác), <span class="kw">scale đọc</span> (nhiều replica cùng phục vụ), và <span class="kw">giảm latency địa lý</span> (replica gần user). Nhưng nó tạo ra bài toán mới khó hơn: <span class="kw-r">replication lag</span>.</p>
+<p><span class="kw">Replication</span> (nhân bản) là giữ nhiều bản sao của cùng một dữ liệu trên nhiều máy (node). Nó giải ba bài toán cùng lúc:</p>
+        <ul class="list-bullet">
+          <li><span class="kw">Sẵn sàng cao</span>: một máy hỏng thì vẫn còn bản khác để phục vụ.</li>
+          <li><span class="kw">Tăng sức đọc</span>: nhiều bản sao cùng chia nhau trả lời các request đọc.</li>
+          <li><span class="kw">Giảm độ trễ theo địa lý</span>: đặt bản sao gần người dùng ở từng khu vực.</li>
+        </ul>
+        <p>Nhưng nó tạo ra một bài toán mới khó hơn: các bản sao không cập nhật cùng lúc. Khoảng chênh thời gian giữa bản chính và bản sao gọi là <span class="kw-r">replication lag</span> (độ trễ nhân bản).</p>
 
         <h3>Ba mô hình replication</h3>
+        <p>Node nhận lệnh ghi thường gọi là <strong>leader</strong> (hay primary), node chép lại dữ liệu từ leader gọi là <strong>follower</strong> (hay replica).</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Mô hình</th><th>Cách hoạt động</th><th>Ưu</th><th>Nhược</th><th>Dùng ở</th></tr></thead>
             <tbody>
-              <tr><td><strong>Single-leader</strong></td><td>Mọi ghi vào leader; follower replay log</td><td>Đơn giản, không xung đột, dễ suy luận</td><td>Leader là điểm nghẽn ghi; failover cần bầu chọn</td><td>Postgres, MySQL, MongoDB, SQL Server (mặc định)</td></tr>
-              <tr><td><strong>Multi-leader</strong></td><td>Nhiều node cùng nhận ghi, đồng bộ chéo</td><td>Ghi ở gần user, chịu được mất DC</td><td>Phải giải quyết xung đột (LWW, CRDT); thứ tự ghi không toàn cục</td><td>Multi-region active-active, CouchDB, mobile sync</td></tr>
-              <tr><td><strong>Leaderless</strong></td><td>Client ghi thẳng vào nhiều replica, dùng quorum</td><td>Không có SPOF, sẵn sàng cao nhất</td><td>Client phức tạp hơn; đọc cần đọc sửa</td><td>Cassandra, DynamoDB, Riak</td></tr>
+              <tr><td><strong>Một leader</strong> (single-leader)</td><td>Mọi lệnh ghi vào leader; follower nhận nhật ký thay đổi và chạy lại theo đúng thứ tự</td><td>Đơn giản, không có xung đột ghi, dễ suy luận</td><td>Mọi lệnh ghi dồn vào một máy; leader hỏng thì phải chọn leader mới</td><td>PostgreSQL, MySQL, MongoDB, SQL Server</td></tr>
+              <tr><td><strong>Nhiều leader</strong> (multi-leader)</td><td>Nhiều node cùng nhận ghi, rồi đồng bộ chéo cho nhau</td><td>Ghi ở nơi gần người dùng; mất cả một data center vẫn ghi được</td><td>Hai nơi cùng sửa một dữ liệu thì phải giải quyết xung đột (bài 0.8); không có một thứ tự ghi chung</td><td>Hệ thống ghi ở nhiều vùng cùng lúc, CouchDB, ứng dụng đồng bộ ngoại tuyến trên điện thoại</td></tr>
+              <tr><td><strong>Không có leader</strong> (leaderless)</td><td>Client ghi thẳng vào nhiều replica cùng lúc, đủ số lượng xác nhận là thành công (quorum, bài 3.6)</td><td>Không có node nào đặc biệt, rất khó sập toàn bộ</td><td>Phía client và logic đọc phức tạp hơn; phải sửa các bản lệch khi đọc (read repair)</td><td>Cassandra, ScyllaDB, Riak (theo mô hình của bài báo Amazon Dynamo)</td></tr>
             </tbody>
           </table>
         </div>
 
         <h3>Đồng bộ hay bất đồng bộ?</h3>
-        <p>Đây là câu hỏi mà rất nhiều ứng viên trả lời sai. Câu trả lời đúng là: <strong>cả hai, tùy giai đoạn</strong>.</p>
+        <p>Khi client ghi vào leader, leader có chờ follower chép xong rồi mới trả lời "thành công" không?</p>
         <ul class="list-bullet">
-          <li><span class="kw">Synchronous:</span> leader chờ follower xác nhận rồi mới trả OK cho client. Không mất dữ liệu khi leader chết. Nhưng nếu follower chậm hoặc chết, <strong>toàn bộ ghi bị chặn</strong> — biến replica thành SPOF mới. MySQL semi-sync có <code>rpl_semi_sync_source_timeout</code> để tự chuyển về async sau N ms.</li>
-          <li><span class="kw">Asynchronous:</span> leader trả OK ngay, follower đuổi theo sau. Latency ghi thấp, chịu được follower chậm. Nhưng nếu leader chết trước khi replicate, <span class="kw-r">mất dữ liệu đã báo thành công</span> — điều tệ nhất có thể xảy ra với người dùng.</li>
-          <li><span class="kw-y">Semi-sync (thực dụng nhất):</span> 1 follower sync + N follower async. Bạn mất tối đa 0 dữ liệu ở điều kiện bình thường, và vẫn scale đọc được. Đây là cấu hình nên đề xuất trong phỏng vấn.</li>
+          <li><span class="kw">Đồng bộ</span> (synchronous): leader chờ follower xác nhận rồi mới trả lời client. Leader hỏng cũng không mất dữ liệu, vì follower đã có. Nhưng nếu follower chậm hoặc hỏng, <strong>mọi lệnh ghi bị kẹt lại</strong>, follower đó trở thành điểm hỏng mới.</li>
+          <li><span class="kw">Bất đồng bộ</span> (asynchronous): leader trả lời ngay, follower chép theo sau. Ghi nhanh, không bị follower chậm kéo theo. Nhưng nếu leader hỏng trước khi kịp gửi đi, <span class="kw-r">những lệnh ghi đã báo thành công sẽ mất</span>, điều tệ nhất có thể xảy ra với người dùng.</li>
+          <li><span class="kw-y">Kết hợp</span> (thực dụng nhất): một follower đồng bộ, các follower còn lại bất đồng bộ. Lúc bình thường, mỗi lệnh ghi thành công đã có ở ít nhất hai máy, mà vẫn có nhiều bản sao để chia tải đọc. PostgreSQL làm được bằng cấu hình <code>synchronous_standby_names</code>; MySQL có <em>semi-sync replication</em>. Lưu ý: semi-sync của MySQL tự chuyển về bất đồng bộ khi follower không trả lời trong thời gian <code>rpl_semi_sync_source_timeout</code>, nên trong lúc đó vẫn có thể mất dữ liệu.</li>
         </ul>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 340" role="img" aria-label="Sơ đồ single-leader replication với một follower đồng bộ, một follower trễ và các dị thường đọc">
+          <svg viewBox="0 0 760 350" role="img" aria-label="Sơ đồ single-leader replication với một follower đồng bộ, một follower trễ và các dị thường đọc">
             <defs>
               <marker id="m3d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
@@ -40,7 +47,7 @@ sectionId: "replication"
             </defs>
             <rect x="286" y="24" width="180" height="66" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
             <text x="376" y="50" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">LEADER (primary)</text>
-            <text x="376" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">nhận mọi write, append WAL</text>
+            <text x="376" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">nhận mọi lệnh ghi, ghi WAL</text>
 
             <rect x="52" y="168" width="180" height="66" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="142" y="194" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Follower A (sync)</text>
@@ -58,25 +65,26 @@ sectionId: "replication"
             <path d="M376,90 L380,166" stroke="#505a68" stroke-width="2" marker-end="url(#m3d)"/>
             <path d="M422,90 L580,166" stroke="#ef4444" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m3dr)"/>
 
-            <text x="188" y="122" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">ack trước khi trả OK</text>
-            <text x="404" y="128" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">replay WAL</text>
-            <text x="500" y="112" font-family="JetBrains Mono, monospace" font-size="10" fill="#ef4444">replay chậm (I/O, mạng)</text>
+            <text x="245" y="116" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="#151515">xác nhận trước khi trả OK</text>
+            <text x="388" y="128" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">chạy lại WAL</text>
+            <text x="500" y="112" font-family="JetBrains Mono, monospace" font-size="10" fill="#ef4444">chạy lại chậm (ổ đĩa, mạng)</text>
 
-            <rect x="52" y="262" width="656" height="58" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <rect x="52" y="262" width="656" height="72" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="70" y="286" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Hệ quả với người dùng</text>
-            <text x="70" y="306" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">User cập nhật avatar → ghi vào leader → load balancer đẩy request đọc kế tiếp sang Follower C → thấy avatar cũ → tưởng hệ thống lỗi.</text>
+            <text x="70" y="306" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">Người dùng đổi ảnh đại diện → ghi vào leader → lần tải trang kế tiếp được chia sang Follower C</text>
+            <text x="70" y="322" font-family="Plus Jakarta Sans, sans-serif" font-size="11" fill="#505a68">→ vẫn thấy ảnh cũ → tưởng hệ thống bị lỗi.</text>
           </svg>
-          <div class="diagram-cap">Hình 3.4 — Lag không phải lỗi cấu hình, nó là tính chất của replication bất đồng bộ</div>
+          <div class="diagram-cap">Hình 3.4 — Single-leader với một follower đồng bộ và hai follower bất đồng bộ. Độ trễ (lag) không phải lỗi cấu hình mà là bản chất của replication bất đồng bộ.</div>
         </div>
 
-        <h3>Ba dị thường do lag và cách khắc phục</h3>
+        <h3>Ba hiện tượng lạ do lag và cách khắc phục</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Dị thường</th><th>Triệu chứng người dùng</th><th>Cách khắc phục</th></tr></thead>
+            <thead><tr><th>Hiện tượng</th><th>Người dùng thấy gì</th><th>Cách khắc phục</th></tr></thead>
             <tbody>
-              <tr><td><strong>Read-your-writes</strong></td><td>Vừa lưu profile, refresh đã thấy dữ liệu cũ</td><td>Route read của user đó về leader trong ~2–5s sau ghi; hoặc lưu LSN vào cookie/session và chỉ đọc replica đã vượt LSN đó</td></tr>
-              <tr><td><strong>Monotonic reads</strong></td><td>Refresh nhiều lần: lúc thấy comment mới, lúc lại mất</td><td>Ghim user vào một replica cố định (sticky theo user_id hash) thay vì round-robin</td></tr>
-              <tr><td><strong>Consistent prefix</strong></td><td>Thấy câu trả lời trước khi thấy câu hỏi</td><td>Đảm bảo các bản ghi liên quan đi cùng partition (cùng key) nên được replay đúng thứ tự</td></tr>
+              <tr><td><strong>Không thấy thứ mình vừa ghi</strong> (vi phạm read-your-writes)</td><td>Vừa lưu hồ sơ, tải lại trang vẫn thấy bản cũ</td><td>Trong vài giây sau khi người dùng ghi, cho các lần đọc của chính họ đi tới leader. Hoặc ghi nhớ vị trí trong nhật ký (LSN) lúc ghi, và chỉ đọc từ replica đã chép tới vị trí đó</td></tr>
+              <tr><td><strong>Dữ liệu "đi lùi"</strong> (vi phạm monotonic reads)</td><td>Tải lại nhiều lần: lúc thấy bình luận mới, lúc lại mất</td><td>Luôn cho một người dùng đọc từ cùng một replica (chọn theo hash của <code>user_id</code>) thay vì xoay vòng</td></tr>
+              <tr><td><strong>Sai thứ tự nhân quả</strong> (vi phạm consistent prefix)</td><td>Thấy câu trả lời trước khi thấy câu hỏi</td><td>Đảm bảo các dữ liệu liên quan nằm cùng một partition, để chúng luôn được chép theo đúng thứ tự</td></tr>
             </tbody>
           </table>
         </div>
@@ -84,24 +92,37 @@ sectionId: "replication"
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Cách ly dữ liệu "của tôi" khỏi lag</div>
-            <p>Một pattern rất thực dụng: đọc dữ liệu <strong>của chính user đang đăng nhập</strong> (profile, giỏ hàng, đơn của tôi) thì đi leader; đọc dữ liệu <strong>công khai hoặc của người khác</strong> (feed, danh sách sản phẩm, profile người khác) thì đi replica. Vì read-your-writes chỉ bị vi phạm bởi chính user đó, và traffic "dữ liệu của tôi" thường chỉ chiếm 5–15% tổng read — bạn giữ được gần như toàn bộ lợi ích scale đọc mà không có bug khó chịu.</p>
+            <div class="callout-title">Tách dữ liệu "của tôi" khỏi lag</div>
+            <p>Một cách làm rất thực dụng: dữ liệu <strong>của chính người đang đăng nhập</strong> (hồ sơ, giỏ hàng, đơn hàng của tôi) thì đọc từ leader; dữ liệu <strong>công khai hoặc của người khác</strong> (bảng tin, danh sách sản phẩm, hồ sơ người khác) thì đọc từ replica. Người dùng chỉ thấy lạ khi không thấy thứ <em>chính mình</em> vừa sửa, và lượng đọc "dữ liệu của tôi" thường chỉ là phần nhỏ tổng lượng đọc. Bạn giữ được gần hết lợi ích của replica mà tránh được loại bug khó chịu nhất.</p>
           </div>
         </div>
 
-        <h3>Failover — phần nguy hiểm nhất của replication</h3>
-        <p>Khi leader chết, ai lên thay? Nếu hai node cùng nghĩ mình là leader, bạn có <span class="kw-r">split brain</span>: hai bên nhận ghi khác nhau, dữ liệu phân kỳ, không merge được. Đây là lý do các hệ thống nghiêm túc dùng <strong>consensus</strong> (Raft/Paxos, Module 4) chứ không dùng "node nào ping nhanh hơn thì thắng".</p>
+        <h3>Failover: phần nguy hiểm nhất</h3>
+        <p><strong>Failover</strong> là chuyển sang leader mới khi leader cũ hỏng. Vấn đề: nếu hai node cùng nghĩ mình là leader, ta có <span class="kw-r">split brain</span> (não chia đôi). Hai bên nhận những lệnh ghi khác nhau, dữ liệu rẽ hai nhánh và không gộp lại được. Vì vậy các hệ thống nghiêm túc dùng thuật toán đồng thuận (consensus, như Raft ở bài 4.3) để chọn leader, chứ không theo kiểu "node nào phát hiện trước thì lên làm leader". Các kỹ thuật đi kèm:</p>
         <ul class="list-check">
-          <li><strong>Fencing token:</strong> mỗi lần bầu leader, epoch tăng. Mọi write gửi kèm epoch; storage từ chối epoch cũ. Leader "cũ" dù còn sống cũng không ghi được.</li>
-          <li><strong>STONITH:</strong> node mới chủ động tắt hẳn node cũ trước khi nhận quyền (không dùng được trong cloud multi-AZ).</li>
-          <li><strong>Majority quorum:</strong> cần ≥ (N/2 + 1) node đồng ý. Với N=3, chịu được 1 node chết; với N=5, chịu 2. Không bao giờ cấu hình N=2 cho cluster cần HA — mất 1 node là mất luôn khả năng bầu chọn.</li>
-          <li><strong>Fencing + lease:</strong> leader có lease thời hạn ngắn và phải gia hạn liên tục; hết lease thì tự ngừng nhận ghi.</li>
+          <li><strong>Đa số</strong> (majority quorum): cần quá nửa số node đồng ý, tức ít nhất N/2 + 1. Với 3 node, chịu được 1 node hỏng; với 5 node, chịu được 2. Đừng bao giờ dùng 2 node cho cụm cần tự failover: mất 1 node là không còn đa số để chọn leader.</li>
+          <li><strong>Fencing token</strong>: mỗi lần chọn leader mới, một con số "nhiệm kỳ" (epoch) tăng lên. Mọi lệnh ghi gửi kèm số nhiệm kỳ, và nơi lưu trữ từ chối số cũ. Leader cũ dù vẫn còn chạy cũng không ghi được nữa (bài 4.7).</li>
+          <li><strong>Lease</strong> (hợp đồng thuê có thời hạn): leader chỉ được làm leader trong một khoảng ngắn và phải gia hạn liên tục; không gia hạn được thì tự ngừng nhận ghi.</li>
+          <li><strong>STONITH</strong> ("Shoot The Other Node In The Head"): trước khi nhận quyền, node mới chủ động tắt hẳn node cũ. Trên cloud, việc này làm bằng API dừng máy ảo.</li>
         </ul>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Async replication + automatic failover = mất dữ liệu</div>
-            <p>Đây là cặp đôi nguy hiểm nhất trong vận hành DB. Khi leader chết, replica được promote có thể thiếu vài giây ghi cuối. Những ghi đó <strong>đã báo thành công cho client</strong>. Không có cách "khôi phục" — chúng chưa từng tồn tại ở node mới. Giảm thiểu: (1) semi-sync ít nhất 1 replica; (2) failover thủ công cho hệ thống tài chính; (3) thiết kế nghiệp vụ chịu được (ví dụ dùng idempotency key để client retry an toàn); (4) theo dõi <code>pg_stat_replication</code> / <code>SHOW REPLICA STATUS</code> và cảnh báo khi lag &gt; 1s.</p>
+            <div class="callout-title">Replication bất đồng bộ + tự động failover = có thể mất dữ liệu</div>
+            <p>Khi leader hỏng, replica được nâng lên có thể thiếu vài giây ghi cuối cùng, mà những lệnh ghi đó <strong>đã được báo thành công cho client</strong>. Không có cách nào khôi phục, vì chúng chưa từng tới node mới. Giảm thiểu: (1) ít nhất một replica đồng bộ; (2) với hệ thống tài chính, cân nhắc failover có người xác nhận; (3) thiết kế để client gửi lại an toàn bằng idempotency key (bài 4.6); (4) theo dõi lag qua <code>pg_stat_replication</code> (PostgreSQL) hoặc <code>SHOW REPLICA STATUS</code> (MySQL) và cảnh báo khi lag vượt 1 giây.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Replication cho sẵn sàng cao, tăng sức đọc và giảm độ trễ địa lý, đổi lại có replication lag.</li>
+              <li>Một leader là mô hình phổ biến nhất. Nhiều leader và không leader phải xử lý xung đột.</li>
+              <li>Bất đồng bộ thì nhanh nhưng có thể mất dữ liệu khi failover; nên có ít nhất một replica đồng bộ.</li>
+              <li>Đọc dữ liệu của chính người dùng từ leader để tránh "không thấy thứ mình vừa sửa". Failover cần đa số và fencing để tránh split brain.</li>
+            </ul>
           </div>
         </div>

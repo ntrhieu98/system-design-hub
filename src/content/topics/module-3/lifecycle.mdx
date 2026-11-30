@@ -1,12 +1,12 @@
 ---
 title: "Vòng đời dữ liệu & checklist trả lời"
-description: "Phần lớn ứng viên chỉ nghĩ đến lúc dữ liệu được ghi. Người có kinh nghiệm nghĩ đến toàn bộ vòng đời: hot → warm → cold → xoá."
+description: "Phần lớn người thiết kế chỉ nghĩ tới lúc dữ liệu được ghi. Người có kinh nghiệm nghĩ tới cả vòng đời: dữ liệu mới thì nằm ở nơi nhanh và đắt, dữ liệu cũ chuyển dần sang nơi rẻ hơn, rồi được xoá. Bài này kết thúc bằng checklist trả lời câu hỏi \"dữ liệu lưu ở đâu\"."
 module: 3
 order: 8
 num: "3.8"
 sectionId: "lifecycle"
 ---
-<p>Phần lớn ứng viên chỉ nghĩ đến lúc dữ liệu <em>được ghi</em>. Người có kinh nghiệm nghĩ đến toàn bộ vòng đời: <span class="kw">hot → warm → cold → xoá</span>. Đây là nơi bạn tiết kiệm được 80% chi phí hạ tầng và tránh được những cuộc họp khó chịu về GDPR.</p>
+<p>Phần lớn người thiết kế chỉ nghĩ tới lúc dữ liệu <em>được ghi</em>. Người có kinh nghiệm nghĩ tới toàn bộ vòng đời của nó. Dữ liệu mới được đọc ghi liên tục, nên cần nằm ở nơi nhanh dù đắt. Càng cũ thì càng ít người đọc, nên chuyển dần sang nơi rẻ hơn, và cuối cùng được xoá. Người ta gọi các giai đoạn này là <span class="kw">hot → warm → cold → archive</span> (nóng, ấm, lạnh, lưu trữ). Đây là nơi tiết kiệm được nhiều chi phí hạ tầng, và cũng là nơi tránh được rắc rối pháp lý về dữ liệu cá nhân.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 250" role="img" aria-label="Vòng đời dữ liệu từ hot sang warm cold archive và xoá với chi phí giảm dần">
@@ -24,7 +24,7 @@ sectionId: "lifecycle"
             <rect x="206" y="56" width="160" height="98" rx="10" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
             <text x="286" y="82" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="13" font-weight="800" fill="#151515">WARM</text>
             <text x="286" y="102" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">1–12 tháng</text>
-            <text x="286" y="120" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">partitioned table</text>
+            <text x="286" y="120" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">bảng chia theo tháng</text>
             <text x="286" y="138" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#fb923c">$$$</text>
 
             <rect x="396" y="56" width="160" height="98" rx="10" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
@@ -43,44 +43,55 @@ sectionId: "lifecycle"
             <path d="M366,105 L394,105" stroke="#505a68" stroke-width="2" marker-end="url(#m3h)"/>
             <path d="M556,105 L584,105" stroke="#505a68" stroke-width="2" marker-end="url(#m3h)"/>
 
-            <text x="190" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">archive</text>
-            <text x="380" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">export</text>
-            <text x="570" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">lifecycle</text>
+            <text x="190" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">chuyển bảng cũ</text>
+            <text x="380" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">xuất ra S3</text>
+            <text x="570" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">quy tắc tự động</text>
 
             <rect x="16" y="176" width="728" height="56" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="198" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Xoá dữ liệu là yêu cầu pháp lý, không phải tính năng</text>
-            <text x="34" y="218" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">GDPR/CCPA: user yêu cầu xoá → phải xoá ở DB, replica, backup, cache, search index, warehouse, log. Hãy thiết kế "xoá theo entity" ngay từ ngày đầu.</text>
+            <text x="34" y="198" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Xoá dữ liệu là yêu cầu pháp lý, không phải tính năng thêm</text>
+            <text x="34" y="218" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Người dùng yêu cầu xoá → phải xoá ở database, replica, cache, search index, warehouse, log và xử lý cả backup. Thiết kế từ ngày đầu.</text>
           </svg>
-          <div class="diagram-cap">Hình 3.8 — Vòng đời dữ liệu: mỗi bước giảm chi phí ~10×, nhưng tăng độ trễ truy cập</div>
+          <div class="diagram-cap">Hình 3.8 — Vòng đời dữ liệu: càng về sau, chi phí lưu mỗi GB càng rẻ nhưng truy cập càng chậm. Mốc thời gian chỉ là ví dụ, tuỳ nhu cầu từng hệ thống.</div>
         </div>
 
-        <h3>Phân vùng theo thời gian — kỹ thuật rẻ nhất và hiệu quả nhất</h3>
-        <p>Với bảng append-only (log, event, order history), <span class="kw">range partition theo tháng</span> cho bạn ba lợi ích cùng lúc:</p>
+        <p>Vài cái tên trong hình: <strong>Parquet</strong> là định dạng file lưu theo cột, nén tốt, hợp cho phân tích (bài 3.9). <strong>S3 Glacier</strong> là lớp lưu trữ rất rẻ của AWS, nhưng có lớp phải chờ vài phút tới vài giờ mới lấy được dữ liệu ra.</p>
+
+        <h3>Chia bảng theo thời gian: kỹ thuật rẻ mà hiệu quả</h3>
+        <p>Với bảng chỉ ghi thêm như log, sự kiện, lịch sử đơn hàng, việc <span class="kw">chia bảng theo tháng</span> (range partition) cho ba lợi ích cùng lúc:</p>
         <ul class="list-check">
-          <li><strong>Query nhanh hơn:</strong> partition pruning — query 7 ngày qua chỉ đọc 1 partition thay vì quét 3 năm.</li>
-          <li><strong>Xoá dữ liệu cũ tức thời:</strong> <code>DROP PARTITION</code> thay vì <code>DELETE WHERE created_at &lt; ...</code> (thao tác DELETE hàng triệu dòng gây bloat, tốn WAL, khoá bảng hàng giờ).</li>
-          <li><strong>Index nhỏ hơn:</strong> mỗi partition có index riêng, nằm gọn trong RAM.</li>
+          <li><strong>Truy vấn nhanh hơn:</strong> truy vấn "7 ngày qua" chỉ đọc partition của tháng này, bỏ qua các tháng khác (gọi là <em>partition pruning</em>), thay vì quét dữ liệu 3 năm.</li>
+          <li><strong>Xoá dữ liệu cũ gần như tức thì:</strong> xoá cả một partition bằng <code>DROP TABLE</code>, thay vì <code>DELETE WHERE created_at &lt; ...</code>. Xoá hàng triệu dòng bằng <code>DELETE</code> rất chậm, sinh nhiều WAL và để lại khoảng trống phải dọn dẹp sau.</li>
+          <li><strong>Index nhỏ hơn:</strong> mỗi partition có index riêng, nhỏ, dễ nằm gọn trong RAM.</li>
         </ul>
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">SQL</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">-- Partition theo tháng (declarative partitioning, Postgres 10+)</span>&#10;<span class="c-key">CREATE TABLE</span> events (&#10;  id          <span class="c-key">BIGSERIAL</span>,&#10;  created_at  <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">NOT NULL</span>,&#10;  user_id     <span class="c-key">BIGINT</span>,&#10;  payload     <span class="c-key">JSONB</span>&#10;) <span class="c-key">PARTITION BY RANGE</span> (created_at);&#10;&#10;<span class="c-key">CREATE TABLE</span> events_2026_11 <span class="c-key">PARTITION OF</span> events&#10;  <span class="c-key">FOR VALUES FROM</span> (<span class="c-str">'2026-11-01'</span>) <span class="c-key">TO</span> (<span class="c-str">'2026-12-01'</span>);&#10;&#10;<span class="c-com">-- Xoá 3 tháng cũ: tức thời, không bloat, không tốn WAL</span>&#10;<span class="c-key">DROP TABLE</span> events_2026_08;&#10;<span class="c-com">-- (Nên DETACH trước, export ra S3, rồi mới DROP)</span></code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">SQL (PostgreSQL)</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">-- Bảng cha, chia theo khoảng thời gian created_at</span>&#10;<span class="c-key">CREATE TABLE</span> events (&#10;  id          <span class="c-key">BIGSERIAL</span>,&#10;  created_at  <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">NOT NULL</span>,&#10;  user_id     <span class="c-key">BIGINT</span>,&#10;  payload     <span class="c-key">JSONB</span>&#10;) <span class="c-key">PARTITION BY RANGE</span> (created_at);&#10;&#10;<span class="c-com">-- Mỗi tháng một bảng con (thường có job tạo sẵn cho các tháng tới)</span>&#10;<span class="c-key">CREATE TABLE</span> events_2026_11 <span class="c-key">PARTITION OF</span> events&#10;  <span class="c-key">FOR VALUES FROM</span> (<span class="c-str">'2026-11-01'</span>) <span class="c-key">TO</span> (<span class="c-str">'2026-12-01'</span>);&#10;&#10;<span class="c-com">-- Xoá toàn bộ dữ liệu tháng 8/2026: gần như tức thì</span>&#10;<span class="c-key">ALTER TABLE</span> events <span class="c-key">DETACH PARTITION</span> events_2026_08;  <span class="c-com">-- tách khỏi bảng cha</span>&#10;<span class="c-com">-- ... xuất ra S3 dạng Parquet nếu cần giữ lâu dài ...</span>&#10;<span class="c-key">DROP TABLE</span> events_2026_08;</code></pre>
+        </div>
+
+        <div class="callout callout-warn">
+          <div class="callout-ico">!</div>
+          <div class="callout-body">
+            <div class="callout-title">Xoá dữ liệu cá nhân phải thiết kế từ đầu</div>
+            <p>Các quy định như GDPR (châu Âu), CCPA (California) hay Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân ở Việt Nam cho người dùng quyền yêu cầu xoá dữ liệu của họ. Khi đó bạn phải xoá ở database chính, replica, cache, search index, data warehouse, log, và có cách xử lý với bản backup. Nếu dữ liệu của một người nằm rải rác khắp nơi mà không có cột <code>user_id</code> để lọc, việc này gần như không làm nổi. Một kỹ thuật hay dùng là <em>crypto-shredding</em>: mã hoá dữ liệu của mỗi người bằng một khoá riêng; muốn xoá thì chỉ cần huỷ khoá, mọi bản sao kể cả trong backup đều không đọc được nữa.</p>
+          </div>
         </div>
 
         <h3>Checklist trả lời câu hỏi "dữ liệu lưu ở đâu"</h3>
+        <p>Đây là bảng tổng hợp cả Module 3. Khi phỏng vấn hoặc viết tài liệu thiết kế, đi qua đủ 10 điểm này là bạn đã trả lời đầy đủ phần dữ liệu:</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>#</th><th>Điều phải nêu</th><th>Ví dụ câu trả lời tốt</th></tr></thead>
             <tbody>
-              <tr><td>1</td><td>Loại storage + lý do</td><td>"Postgres vì cần transaction cho phần thanh toán; media lưu S3 vì là blob bất biến, phục vụ qua CDN."</td></tr>
-              <tr><td>2</td><td>Kích thước dữ liệu ước tính</td><td>"50 triệu user × 1KB ≈ 50GB; orders 500 triệu × 500B ≈ 250GB/năm."</td></tr>
-              <tr><td>3</td><td>Access pattern chính</td><td>"95% read theo id, 5% write; query lịch sử đơn hàng theo user + thời gian."</td></tr>
-              <tr><td>4</td><td>Index cần thiết</td><td>"PK (id), composite (user_id, created_at DESC) cho trang lịch sử, partial index cho đơn pending."</td></tr>
-              <tr><td>5</td><td>Nhất quán cần mức nào</td><td>"Đơn hàng: strong. Số lượt xem: eventual, chấp nhận trễ 5s."</td></tr>
-              <tr><td>6</td><td>Replication & failover</td><td>"1 leader + 2 replica ở 2 AZ, semi-sync 1, failover tự động có fencing epoch."</td></tr>
-              <tr><td>7</td><td>Sharding — có hay chưa, ngưỡng</td><td>"Chưa cần ở 50GB. Sẽ shard theo user_id khi vượt 2TB hoặc write vượt 20k/s."</td></tr>
-              <tr><td>8</td><td>Đồng bộ hệ thống phụ</td><td>"CDC qua Debezium → Kafka → Elasticsearch (search) + invalidate cache. Consumer idempotent bằng upsert."</td></tr>
-              <tr><td>9</td><td>Backup & PITR</td><td>"Base backup hằng ngày + WAL archive, PITR 7 ngày, diễn tập restore mỗi quý."</td></tr>
-              <tr><td>10</td><td>Vòng đời & xoá</td><td>"Partition theo tháng, drop sau 24 tháng; media S3 lifecycle sang Glacier sau 1 năm; xoá theo user qua deletion job."</td></tr>
+              <tr><td>1</td><td>Loại storage và lý do (bài 3.1)</td><td>"PostgreSQL vì phần thanh toán cần transaction; ảnh và video lưu S3 vì là file lớn không sửa, phát qua CDN."</td></tr>
+              <tr><td>2</td><td>Dữ liệu lớn cỡ nào (bài 1.3)</td><td>"50 triệu người dùng × 1 KB ≈ 50 GB; đơn hàng 500 triệu × 500 byte ≈ 250 GB mỗi năm."</td></tr>
+              <tr><td>3</td><td>Access pattern chính</td><td>"95% là đọc theo ID, 5% là ghi; trang lịch sử đơn hàng truy vấn theo người dùng và thời gian."</td></tr>
+              <tr><td>4</td><td>Các index cần có (bài 3.3)</td><td>"Khoá chính <code>id</code>; index <code>(user_id, created_at DESC)</code> cho trang lịch sử; partial index cho đơn đang chờ."</td></tr>
+              <tr><td>5</td><td>Mức nhất quán (bài 0.7)</td><td>"Đơn hàng cần strong consistency. Lượt xem dùng eventual, chấp nhận trễ 5 giây."</td></tr>
+              <tr><td>6</td><td>Replication và failover (bài 3.4)</td><td>"Một leader và 2 replica ở 2 vùng sẵn sàng khác nhau, 1 replica đồng bộ, failover tự động có fencing."</td></tr>
+              <tr><td>7</td><td>Sharding: đã cần chưa, khi nào cần (bài 3.5)</td><td>"Chưa cần ở 50 GB. Sẽ shard theo <code>user_id</code> khi vượt 2 TB hoặc lượng ghi vượt vài chục nghìn mỗi giây."</td></tr>
+              <tr><td>8</td><td>Đồng bộ sang hệ thống khác (bài 3.7)</td><td>"CDC qua Debezium vào Kafka, rồi cập nhật Elasticsearch và xoá cache. Consumer idempotent bằng upsert."</td></tr>
+              <tr><td>9</td><td>Backup và khôi phục</td><td>"Backup toàn bộ hằng ngày và lưu liên tục WAL, cho phép khôi phục về bất kỳ thời điểm nào trong 7 ngày qua (PITR, point-in-time recovery). Mỗi quý diễn tập khôi phục một lần."</td></tr>
+              <tr><td>10</td><td>Vòng đời và xoá</td><td>"Chia bảng theo tháng, xoá sau 24 tháng; ảnh trên S3 tự chuyển sang Glacier sau 1 năm; có job xoá toàn bộ dữ liệu của một người dùng khi được yêu cầu."</td></tr>
             </tbody>
           </table>
         </div>
@@ -88,7 +99,21 @@ sectionId: "lifecycle"
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Dữ liệu mới để ở nơi nhanh, dữ liệu cũ chuyển dần sang nơi rẻ, rồi xoá theo kế hoạch.</li>
+              <li>Bảng chỉ ghi thêm thì chia theo tháng: truy vấn nhanh hơn, xoá dữ liệu cũ bằng cách bỏ cả partition.</li>
+              <li>Thiết kế việc xoá dữ liệu của một người dùng ngay từ đầu, kể cả ở backup.</li>
+              <li>Backup chỉ có giá trị khi đã diễn tập khôi phục thành công.</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>Tóm tắt Module 3</h3>
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
             <div class="callout-title">Nếu chỉ nhớ 6 dòng</div>
-            <p><strong>1.</strong> Bắt đầu bằng Postgres; chỉ tách khi có ngưỡng rõ ràng. <strong>2.</strong> Ghi nhiều → LSM, đọc/transaction nhiều → B+ tree. <strong>3.</strong> Composite index phải theo tiền tố trái nhất; mỗi index thêm là một write chậm hơn. <strong>4.</strong> Replication bất đồng bộ luôn tạo ra dị thường đọc — route read-your-writes về leader. <strong>5.</strong> Shard muộn, chọn key có cardinality cao và xuất hiện trong query. <strong>6.</strong> CDC chứ không dual-write; consumer phải idempotent; và luôn có kế hoạch xoá dữ liệu.</p>
+            <p><strong>1.</strong> Bắt đầu bằng PostgreSQL; chỉ tách sang hệ thống khác khi có ngưỡng rõ ràng. <strong>2.</strong> Ghi rất nhiều thì cân nhắc LSM; đọc nhiều và cần transaction thì B+ tree. <strong>3.</strong> Composite index phải bắt đầu từ cột trái nhất; mỗi index thêm làm ghi chậm thêm. <strong>4.</strong> Replication bất đồng bộ luôn có lag; đọc dữ liệu của chính người dùng từ leader. <strong>5.</strong> Shard muộn, chọn khoá có nhiều giá trị và có mặt trong hầu hết truy vấn. <strong>6.</strong> Dùng CDC thay vì ghi kép, consumer phải idempotent, và luôn có kế hoạch xoá dữ liệu.</p>
           </div>
         </div>

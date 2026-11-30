@@ -1,113 +1,134 @@
 ---
 title: "CDC & Streaming — dữ liệu chảy từ DB sang mọi nơi"
-description: "Trong một hệ thống thật, dữ liệu không chỉ nằm trong DB chính. Nó còn phải có mặt trong search index, cache, data warehouse, ML feature store, và các service khác."
+description: "Dữ liệu không chỉ nằm trong database chính, mà còn phải có mặt ở search index, cache, data warehouse và các service khác. CDC đọc nhật ký thay đổi của database rồi phát ra cho mọi nơi cần, không mất, không làm chậm việc ghi."
 module: 3
 order: 7
 num: "3.7"
 sectionId: "cdc"
 ---
-<p>Trong một hệ thống thật, dữ liệu không chỉ nằm trong DB chính. Nó còn phải có mặt trong search index, cache, data warehouse, ML feature store, và các service khác. Câu hỏi: <span class="kw">làm sao đồng bộ mà không mất, không trùng, không làm chậm đường ghi?</span></p>
+<p>Trong một hệ thống thật, dữ liệu không chỉ nằm trong database chính. Nó còn phải có mặt trong search index (bài 2.7), cache (bài 2.3), data warehouse để phân tích (bài 3.9), và ở các service khác. Câu hỏi là <span class="kw">làm sao đồng bộ sang những nơi đó mà không mất, không lệch, và không làm chậm việc ghi?</span></p>
+        <p><span class="kw">CDC</span> (Change Data Capture, ghi nhận thay đổi dữ liệu) là câu trả lời phổ biến nhất. Mọi database đều ghi mỗi thay đổi vào một nhật ký trước khi áp dụng: WAL của PostgreSQL, binlog của MySQL (bài 0.5). CDC đọc chính nhật ký đó, giống như một replica (bài 3.4), rồi biến mỗi thay đổi thành một sự kiện gửi vào Kafka. Từ đó, nơi nào cần thì tự đọc.</p>
 
-        <h3>Ba cách đồng bộ — và hai cách sai</h3>
+        <h3>Ba cách đồng bộ</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Cách</th><th>Cơ chế</th><th>Vấn đề</th></tr></thead>
             <tbody>
-              <tr><td><strong>Dual write</strong> <span class="kw-r">(sai)</span></td><td>App ghi DB rồi ghi thêm ES/Kafka trong cùng hàm</td><td>Không atomic: ghi DB thành công, ghi ES thất bại → phân kỳ vĩnh viễn. Hoặc crash giữa hai bước.</td></tr>
-              <tr><td><strong>Polling</strong></td><td>Job quét <code>WHERE updated_at &gt; last_run</code></td><td>Bỏ sót bản ghi khi <code>updated_at</code> không đơn điệu; tải nặng lên DB; độ trễ cao; không bắt được DELETE.</td></tr>
-              <tr><td><strong>CDC</strong> <span class="kw-g">(đúng)</span></td><td>Đọc transaction log (WAL/binlog), phát thành stream</td><td>Cần quyền đọc log, phải quản lý schema evolution, phải idempotent ở phía consumer.</td></tr>
+              <tr><td><strong>Ghi kép</strong> (dual write) <span class="kw-r">(sai)</span></td><td>Code ứng dụng ghi database rồi ghi tiếp sang Elasticsearch hoặc Kafka</td><td>Hai lần ghi không nguyên tử: database thành công mà Elasticsearch lỗi, hoặc server sập giữa hai bước, là hai nơi lệch nhau mãi mãi.</td></tr>
+              <tr><td><strong>Quét định kỳ</strong> (polling)</td><td>Một job chạy <code>WHERE updated_at &gt; lần_chạy_trước</code></td><td>Có thể sót dòng (transaction bắt đầu trước nhưng commit sau lần quét sẽ có <code>updated_at</code> cũ); tạo tải lên database; trễ cao; không thấy được dòng bị DELETE.</td></tr>
+              <tr><td><strong>CDC</strong> <span class="kw-g">(đúng)</span></td><td>Đọc nhật ký thay đổi (WAL, binlog) và phát thành dòng sự kiện</td><td>Cần quyền đọc nhật ký, phải xử lý khi cấu trúc bảng thay đổi, và consumer phải idempotent.</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 350" role="img" aria-label="Luồng CDC từ Postgres WAL qua Debezium Kafka tới Elasticsearch cache và data warehouse">
+<svg viewBox="0 0 760 330" role="img" aria-label="Luồng CDC: Postgres ghi WAL, Debezium đọc WAL và đẩy vào Kafka, từ Kafka các consumer cập nhật Elasticsearch, xoá cache và nạp vào data warehouse">
             <defs>
               <marker id="m3g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <rect x="20" y="130" width="128" height="72" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="84" y="156" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Postgres</text>
-            <text x="84" y="176" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">tables + WAL</text>
-            <text x="84" y="192" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">source of truth</text>
+            <g text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">
+              <rect x="20" y="104" width="120" height="76" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+              <text x="80" y="132" font-size="12" font-weight="800" fill="#151515">PostgreSQL</text>
+              <text x="80" y="150" font-size="10" fill="#505a68">nguồn dữ liệu gốc</text>
+              <text x="80" y="166" font-size="9" fill="#8b95a3">(source of truth)</text>
 
-            <rect x="184" y="130" width="128" height="72" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="248" y="156" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">WAL / binlog</text>
-            <text x="248" y="176" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">logical decoding</text>
-            <text x="248" y="192" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">replication slot</text>
+              <rect x="164" y="104" width="120" height="76" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+              <text x="224" y="132" font-size="12" font-weight="800" fill="#151515">WAL</text>
+              <text x="224" y="150" font-size="10" fill="#505a68">nhật ký thay đổi</text>
+              <text x="224" y="166" font-size="9" fill="#8b95a3">đọc qua replication slot</text>
 
-            <rect x="348" y="130" width="140" height="72" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="418" y="156" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Debezium</text>
-            <text x="418" y="176" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">→ topic per table</text>
-            <text x="418" y="192" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Kafka Connect</text>
+              <rect x="308" y="104" width="120" height="76" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+              <text x="368" y="132" font-size="12" font-weight="800" fill="#151515">Debezium</text>
+              <text x="368" y="150" font-size="10" fill="#505a68">mỗi bảng → 1 topic</text>
+              <text x="368" y="166" font-size="9" fill="#8b95a3">chạy trên Kafka Connect</text>
 
-            <rect x="524" y="34" width="216" height="52" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="632" y="56" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Kafka (event log)</text>
-            <text x="632" y="74" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#505a68">retain 7 ngày, replay được</text>
+              <rect x="452" y="104" width="120" height="76" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+              <text x="512" y="132" font-size="12" font-weight="800" fill="#151515">Kafka</text>
+              <text x="512" y="150" font-size="10" fill="#505a68">giữ sự kiện 7 ngày</text>
+              <text x="512" y="166" font-size="9" fill="#8b95a3">đọc lại được</text>
 
-            <rect x="524" y="128" width="216" height="46" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="632" y="148" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">→ Elasticsearch</text>
-            <text x="632" y="164" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">search index, ~1s trễ</text>
+              <rect x="610" y="30" width="130" height="54" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+              <text x="675" y="53" font-size="11" font-weight="800" fill="#151515">Elasticsearch</text>
+              <text x="675" y="71" font-size="9" fill="#505a68">trễ khoảng 1 giây</text>
 
-            <rect x="524" y="190" width="216" height="46" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="632" y="210" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">→ Cache invalidation</text>
-            <text x="632" y="226" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">xoá key theo id</text>
+              <rect x="610" y="115" width="130" height="54" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+              <text x="675" y="138" font-size="11" font-weight="800" fill="#151515">Xoá cache</text>
+              <text x="675" y="156" font-size="9" fill="#505a68">xoá key theo id</text>
 
-            <rect x="524" y="252" width="216" height="46" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="632" y="272" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">→ Warehouse / lake</text>
-            <text x="632" y="288" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">S3 + Iceberg, batch nhỏ</text>
+              <rect x="610" y="200" width="130" height="54" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+              <text x="675" y="223" font-size="11" font-weight="800" fill="#151515">Data warehouse</text>
+              <text x="675" y="241" font-size="9" fill="#505a68">nạp theo từng lô nhỏ</text>
+            </g>
+            <g stroke="#505a68" stroke-width="2" fill="none" marker-end="url(#m3g)">
+              <path d="M140,142 L162,142"/>
+              <path d="M284,142 L306,142"/>
+              <path d="M428,142 L450,142"/>
+              <path d="M572,130 L608,60"/>
+              <path d="M572,142 L608,142"/>
+              <path d="M572,154 L608,224"/>
+            </g>
 
-            <rect x="20" y="252" width="468" height="76" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="38" y="274" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Điều bắt buộc: mỗi consumer phải idempotent</text>
-            <text x="38" y="294" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Message có thể đến 2 lần (at-least-once). Upsert theo primary key thay vì INSERT;</text>
-            <text x="38" y="312" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">hoặc lưu (topic, partition, offset) đã xử lý trong cùng transaction với dữ liệu ghi ra.</text>
-
-            <path d="M148,166 L182,166" stroke="#505a68" stroke-width="2" marker-end="url(#m3g)"/>
-            <path d="M312,166 L346,166" stroke="#505a68" stroke-width="2" marker-end="url(#m3g)"/>
-            <path d="M488,150 L500,120 L522,86" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m3g)"/>
-            <path d="M524,60 L500,60 L500,151 L522,151" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m3g)"/>
-            <path d="M524,60 L500,60 L500,213 L522,213" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m3g)"/>
-            <path d="M524,60 L500,60 L500,275 L522,275" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m3g)"/>
+            <rect x="20" y="270" width="720" height="50" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
+            <text x="38" y="290" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Bắt buộc: mỗi consumer phải idempotent</text>
+            <text x="38" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Một sự kiện có thể tới 2 lần (at-least-once). Dùng upsert theo primary key thay vì INSERT, hoặc lưu offset đã xử lý cùng transaction.</text>
           </svg>
-          <div class="diagram-cap">Hình 3.7 — CDC: một nguồn sự thật, nhiều consumer độc lập, mỗi consumer tự chịu trách nhiệm idempotency</div>
+          <div class="diagram-cap">Hình 3.7 — CDC: một nguồn dữ liệu gốc, nhiều consumer độc lập. Mỗi consumer tự đọc từ Kafka theo tốc độ của mình và tự đảm bảo idempotent.</div>
         </div>
+        <p><strong>Debezium</strong> là công cụ CDC mã nguồn mở phổ biến nhất. Nó chạy trên Kafka Connect, một framework để chuyển dữ liệu vào và ra Kafka.</p>
 
-        <h3>Log compaction — khi bạn cần trạng thái cuối, không cần lịch sử</h3>
-        <p>Kafka giữ mọi event trong retention window (ví dụ 7 ngày). Nhưng với topic đồng bộ trạng thái (bảng <code>users</code>), bạn không cần 100 lần update của cùng một user — bạn chỉ cần bản cuối. <code>cleanup.policy=compact</code> làm đúng việc đó: Kafka giữ lại <strong>bản ghi cuối cùng cho mỗi key</strong>, xoá các bản cũ. Kết quả: topic trở thành một "bản sao vật liệu hoá" (materialized view) của bảng, và một consumer mới khởi động chỉ cần replay từ đầu là dựng lại được toàn bộ trạng thái — đây chính là cách Kafka Streams xây dựng state store.</p>
+        <h3>Log compaction: khi chỉ cần trạng thái cuối</h3>
+        <p>Kafka thường giữ mọi sự kiện trong một khoảng thời gian, ví dụ 7 ngày. Nhưng với topic đồng bộ một bảng như <code>users</code>, bạn không cần 100 lần cập nhật của cùng một người dùng, chỉ cần bản cuối cùng. Cấu hình <code>cleanup.policy=compact</code> làm đúng việc đó: Kafka giữ <strong>bản ghi mới nhất cho mỗi khoá</strong> và dọn dần các bản cũ hơn. Topic trở thành một bản sao gọn của cả bảng: consumer mới chỉ cần đọc từ đầu là dựng lại được toàn bộ trạng thái hiện tại. Kafka Streams cũng dùng cách này để lưu trạng thái của nó.</p>
 
+        <h3>Bật CDC cho PostgreSQL</h3>
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">SQL</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">-- Postgres: bật logical decoding để CDC đọc được</span>&#10;<span class="c-key">ALTER SYSTEM SET</span> wal_level = <span class="c-str">'logical'</span>;&#10;<span class="c-key">ALTER SYSTEM SET</span> max_replication_slots = <span class="c-num">10</span>;&#10;<span class="c-key">ALTER SYSTEM SET</span> max_wal_senders = <span class="c-num">10</span>;&#10;&#10;<span class="c-com">-- Tạo publication cho các bảng cần CDC</span>&#10;<span class="c-key">CREATE PUBLICATION</span> app_cdc <span class="c-key">FOR TABLE</span> users, orders, products;&#10;&#10;<span class="c-com">-- QUAN TRỌNG: replication slot giữ WAL lại cho tới khi consumer đọc</span>&#10;<span class="c-com">-- Nếu consumer chết, WAL tích tụ → đầy disk → DB sập.</span>&#10;<span class="c-com">-- Luôn đặt max_slot_wal_keep_size và monitor pg_replication_slots.</span>&#10;<span class="c-key">SELECT</span> slot_name, active, pg_size_pretty(&#10;  pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) <span class="c-key">AS</span> lag_bytes&#10;<span class="c-key">FROM</span> pg_replication_slots;</code></pre>
+          <pre><code><span class="c-com">-- Cho WAL ghi đủ thông tin để giải mã thành từng thay đổi (cần khởi động lại PostgreSQL)</span>&#10;<span class="c-key">ALTER SYSTEM SET</span> wal_level = <span class="c-str">'logical'</span>;&#10;<span class="c-key">ALTER SYSTEM SET</span> max_replication_slots = <span class="c-num">10</span>;&#10;<span class="c-key">ALTER SYSTEM SET</span> max_wal_senders = <span class="c-num">10</span>;&#10;<span class="c-com">-- Giới hạn lượng WAL một slot được giữ lại (xem cảnh báo bên dưới)</span>&#10;<span class="c-key">ALTER SYSTEM SET</span> max_slot_wal_keep_size = <span class="c-str">'10GB'</span>;&#10;&#10;<span class="c-com">-- Chọn các bảng cần phát thay đổi</span>&#10;<span class="c-key">CREATE PUBLICATION</span> app_cdc <span class="c-key">FOR TABLE</span> users, orders, products;&#10;&#10;<span class="c-com">-- Theo dõi: mỗi slot đang giữ lại bao nhiêu WAL chưa được đọc</span>&#10;<span class="c-key">SELECT</span> slot_name, active, pg_size_pretty(&#10;  pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) <span class="c-key">AS</span> lag_bytes&#10;<span class="c-key">FROM</span> pg_replication_slots;</code></pre>
         </div>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
             <div class="callout-title">Replication slot là quả bom hẹn giờ</div>
-            <p>Đây là sự cố production phổ biến nhất khi triển khai CDC lần đầu. Postgres giữ WAL cho đến khi slot được xác nhận đã đọc. Nếu Debezium dừng (deploy, mất kết nối, hết dung lượng), WAL tích tụ <strong>vô hạn</strong> cho đến khi disk đầy và toàn bộ DB ngừng ghi. Phòng ngừa: (1) đặt <code>max_slot_wal_keep_size = 10GB</code> — slot bị vô hiệu hoá thay vì làm sập DB; (2) alert khi lag &gt; 1GB; (3) theo dõi Debezium như một service production, không phải script phụ; (4) có runbook: nếu consumer mất &gt; 1 giờ, drop slot và full-resync thay vì chờ.</p>
+            <p>Đây là sự cố hay gặp nhất khi triển khai CDC lần đầu. <em>Replication slot</em> là cách PostgreSQL ghi nhớ một consumer đã đọc tới đâu, và nó giữ lại mọi WAL mà consumer chưa đọc. Nếu Debezium dừng (đang deploy, mất kết nối, lỗi cấu hình), WAL cứ tích tụ <strong>không giới hạn</strong> cho tới khi ổ đĩa đầy và cả database ngừng ghi. Phòng ngừa: (1) đặt <code>max_slot_wal_keep_size</code> (PostgreSQL 13 trở lên): vượt ngưỡng thì slot bị vô hiệu hoá thay vì làm sập database, sau đó phải đồng bộ lại từ đầu; (2) cảnh báo khi lượng WAL bị giữ vượt khoảng 1 GB; (3) vận hành Debezium như một service quan trọng, không phải một script phụ; (4) có sẵn quy trình xử lý: consumer ngừng quá 1 giờ thì xoá slot và đồng bộ lại toàn bộ thay vì ngồi chờ.</p>
           </div>
         </div>
 
-        <h3>Outbox pattern — khi bạn không thể dùng CDC</h3>
-        <p>Nếu DB không hỗ trợ logical decoding (hoặc bạn không có quyền), dùng <strong>transactional outbox</strong>: ghi business data và một dòng vào bảng <code>outbox</code> trong <span class="kw">cùng một transaction</span>. Một worker riêng đọc <code>outbox</code>, publish lên Kafka, đánh dấu đã gửi.</p>
+        <h3>Outbox pattern: phát sự kiện nghiệp vụ một cách an toàn</h3>
+        <p>CDC phát ra thay đổi ở mức dòng trong bảng ("dòng orders id=123 được thêm"). Đôi khi bạn muốn phát <em>sự kiện nghiệp vụ</em> có ý nghĩa rõ ràng hơn ("đơn hàng đã được tạo", kèm đúng các thông tin consumer cần), hoặc database không cho phép đọc nhật ký. Khi đó dùng <strong>transactional outbox</strong>: ghi dữ liệu nghiệp vụ và một dòng sự kiện vào bảng <code>outbox</code> trong <span class="kw">cùng một transaction</span>. Một worker riêng (hoặc chính Debezium, đọc riêng bảng <code>outbox</code>) lấy sự kiện ra gửi lên Kafka.</p>
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">SQL</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-key">BEGIN</span>;&#10;  <span class="c-key">INSERT INTO</span> orders (id, user_id, total, status)&#10;  <span class="c-key">VALUES</span> (<span class="c-str">'ord_123'</span>, <span class="c-str">'u_456'</span>, <span class="c-num">99000</span>, <span class="c-str">'created'</span>);&#10;&#10;  <span class="c-key">INSERT INTO</span> outbox (aggregate_id, event_type, payload)&#10;  <span class="c-key">VALUES</span> (<span class="c-str">'ord_123'</span>, <span class="c-str">'OrderCreated'</span>,&#10;          <span class="c-str">'&#123;"order_id":"ord_123","total":99000&#125;'</span>::jsonb);&#10;<span class="c-key">COMMIT</span>;&#10;<span class="c-com">-- Hai insert atomic với nhau: hoặc cùng có, hoặc cùng không.</span>&#10;<span class="c-com">-- Worker riêng: SELECT ... FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT 100&#10;<span class="c-com">--               FOR UPDATE SKIP LOCKED  → publish → UPDATE published_at</span></span></code></pre>
+          <pre><code><span class="c-key">BEGIN</span>;&#10;  <span class="c-key">INSERT INTO</span> orders (id, user_id, total, status)&#10;  <span class="c-key">VALUES</span> (<span class="c-str">'ord_123'</span>, <span class="c-str">'u_456'</span>, <span class="c-num">99000</span>, <span class="c-str">'created'</span>);&#10;&#10;  <span class="c-key">INSERT INTO</span> outbox (aggregate_id, event_type, payload)&#10;  <span class="c-key">VALUES</span> (<span class="c-str">'ord_123'</span>, <span class="c-str">'OrderCreated'</span>,&#10;          <span class="c-str">'&#123;"order_id":"ord_123","total":99000&#125;'</span>::jsonb);&#10;<span class="c-key">COMMIT</span>;&#10;<span class="c-com">-- Hai lệnh INSERT nguyên tử với nhau: hoặc cùng có, hoặc cùng không.</span>&#10;&#10;<span class="c-com">-- Worker gửi sự kiện (nhiều worker chạy song song không lấy trùng nhờ SKIP LOCKED):</span>&#10;<span class="c-key">SELECT</span> * <span class="c-key">FROM</span> outbox <span class="c-key">WHERE</span> published_at <span class="c-key">IS NULL</span>&#10;<span class="c-key">ORDER BY</span> id <span class="c-key">LIMIT</span> <span class="c-num">100</span> <span class="c-key">FOR UPDATE SKIP LOCKED</span>;&#10;<span class="c-com">-- → gửi lên Kafka → UPDATE outbox SET published_at = now() WHERE id IN (...)</span></code></pre>
         </div>
+        <p>Nếu worker sập sau khi gửi mà trước khi đánh dấu, sự kiện sẽ được gửi lại lần nữa. Vì vậy consumer vẫn phải idempotent.</p>
 
-        <h3>Schema evolution — điều sẽ làm bạn đau đầu ở tháng thứ 6</h3>
+        <h3>Khi cấu trúc bảng thay đổi</h3>
+        <p>Sau vài tháng, bảng sẽ có cột mới, cột đổi tên, cột bị xoá, và mọi consumer phía sau đều bị ảnh hưởng:</p>
         <ul class="list-bullet">
-          <li><strong>Rename cột</strong> trông giống "xoá cột + thêm cột" với CDC consumer. Dùng expand-contract: thêm cột mới, dual-write, migrate, bỏ cột cũ sau vài tuần.</li>
-          <li><strong>Consumer schema registry</strong> (Avro/Protobuf + Confluent Schema Registry) chặn thay đổi phá vỡ tương thích ngay ở producer.</li>
-          <li><strong>Luôn có version trong event</strong> (<code>&#123;"v": 2, ...&#125;</code>) và consumer phải xử lý được cả v1 và v2 trong thời gian chuyển tiếp.</li>
-          <li><strong>DELETE trong CDC</strong> là một event riêng — consumer phải xoá tương ứng, không phải bỏ qua.</li>
+          <li><strong>Đổi tên cột</strong> trông như "xoá cột cũ và thêm cột mới" đối với consumer. Làm theo kiểu mở rộng rồi thu hẹp (expand-contract): thêm cột mới, ghi vào cả hai, chuyển consumer sang cột mới, vài tuần sau mới xoá cột cũ.</li>
+          <li><strong>Schema registry</strong> (ví dụ Confluent Schema Registry, dùng với định dạng Avro hoặc Protobuf) chặn ngay từ phía gửi những thay đổi làm hỏng consumer cũ.</li>
+          <li><strong>Luôn có số phiên bản trong sự kiện</strong> (<code>&#123;"v": 2, ...&#125;</code>), và consumer phải xử lý được cả phiên bản cũ lẫn mới trong thời gian chuyển tiếp.</li>
+          <li><strong>DELETE cũng là một sự kiện</strong>: consumer phải xoá tương ứng ở phía mình, không được bỏ qua.</li>
         </ul>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Khi nào KHÔNG cần CDC</div>
-            <p>Nếu bạn chỉ có 1 DB và 1 read replica, không cần CDC. Nếu search index của bạn cập nhật chấp nhận được độ trễ 5 phút, một job polling đơn giản là đủ và dễ vận hành hơn 10 lần. CDC đáng giá khi: (1) có ≥ 3 consumer khác nhau; (2) cần độ trễ &lt; 5s; (3) cần bắt được DELETE và thay đổi schema; (4) không thể chấp nhận mất event. Đó là bốn tiêu chí — nếu không đạt ít nhất hai, hãy chọn giải pháp đơn giản hơn.</p>
+            <p>Chỉ có một database và một read replica thì không cần CDC. Nếu search index chấp nhận trễ 5 phút, một job quét định kỳ đơn giản là đủ và dễ vận hành hơn nhiều. CDC đáng công khi: (1) có từ 3 nơi trở lên cần nhận thay đổi; (2) cần trễ dưới vài giây; (3) cần bắt được cả DELETE; (4) không chấp nhận mất sự kiện. Nếu không đạt ít nhất hai tiêu chí, hãy chọn cách đơn giản hơn.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Đừng ghi kép từ code ứng dụng. CDC đọc nhật ký thay đổi của database nên không sót, kể cả DELETE.</li>
+              <li>Mỗi consumer phải idempotent, vì sự kiện có thể tới hai lần.</li>
+              <li>Replication slot giữ WAL lại khi consumer dừng: đặt giới hạn và theo dõi, nếu không ổ đĩa sẽ đầy.</li>
+              <li>Muốn phát sự kiện nghiệp vụ an toàn thì dùng outbox: ghi sự kiện cùng transaction với dữ liệu.</li>
+            </ul>
           </div>
         </div>

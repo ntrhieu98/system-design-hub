@@ -1,28 +1,36 @@
 ---
 title: "Chọn đúng loại storage — bản đồ quyết định"
-description: "Câu hỏi đầu tiên không phải \"SQL hay NoSQL\" mà là \"truy vấn sẽ trông như thế nào?\"."
+description: "Câu hỏi đầu tiên khi chọn nơi lưu dữ liệu không phải \"SQL hay NoSQL\" mà là \"ứng dụng sẽ đọc và ghi dữ liệu như thế nào?\". Bài này là bản đồ 10 loại storage và năm câu hỏi giúp chọn đúng."
 module: 3
 order: 1
 num: "3.1"
 sectionId: "overview"
 ---
-<p>Câu hỏi đầu tiên không phải "SQL hay NoSQL" mà là <span class="kw">"truy vấn sẽ trông như thế nào?"</span>. Người mới hay chọn storage theo độ hot của công nghệ; người có kinh nghiệm chọn theo <em>access pattern</em> và <em>tính chất nhất quán</em> mà nghiệp vụ chịu được.</p>
+<p>Bài 0.6 đã giới thiệu các họ NoSQL. Module 3 đi sâu vào tầng dữ liệu, và bài đầu tiên là bản đồ tổng thể. Câu hỏi đầu tiên khi chọn nơi lưu dữ liệu không phải "SQL hay NoSQL", mà là <span class="kw">"ứng dụng sẽ đọc và ghi dữ liệu như thế nào?"</span>, tức <em>access pattern</em>. Người mới hay chọn theo công nghệ đang được nhắc nhiều; người có kinh nghiệm chọn theo access pattern và theo mức nhất quán mà nghiệp vụ chịu được (bài 0.7).</p>
 
-        <h3>Mười loại storage và vùng sử dụng thật</h3>
+        <h3>Vài thuật ngữ</h3>
+        <ul class="list-bullet">
+          <li><span class="kw">OLTP</span> (Online Transaction Processing): các thao tác nhỏ, nhanh, rất nhiều lần mỗi giây, như đặt hàng, đăng nhập, cập nhật hồ sơ. Đây là công việc hằng ngày của database ứng dụng.</li>
+          <li><span class="kw">OLAP</span> (Online Analytical Processing): các truy vấn phân tích lớn, quét hàng triệu đến hàng tỉ dòng để tính tổng, vẽ báo cáo, như "doanh thu theo tỉnh trong 3 năm qua" (bài 3.9).</li>
+          <li><strong>Object storage</strong>: kho lưu file lớn như ảnh, video, bản backup, mỗi file là một "object" kèm thông tin mô tả. Ví dụ: Amazon S3.</li>
+          <li><strong>Vector / embedding</strong>: biểu diễn ý nghĩa của văn bản hay hình ảnh thành một dãy số, để tìm những thứ "có nghĩa gần nhau" thay vì chỉ khớp đúng từ.</li>
+        </ul>
+
+        <h3>Mười loại storage và khi nào dùng</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Loại</th><th>Ví dụ</th><th>Mô hình dữ liệu</th><th>Dùng khi</th><th>Tránh khi</th></tr></thead>
             <tbody>
-              <tr><td><strong>Relational (OLTP)</strong></td><td>PostgreSQL, MySQL</td><td>Bảng + ràng buộc + JOIN</td><td>Cần transaction, quan hệ phức tạp, báo cáo ad-hoc</td><td>Ghi &gt; 100k/s liên tục, dữ liệu phi cấu trúc</td></tr>
-              <tr><td><strong>Document</strong></td><td>MongoDB, Couchbase</td><td>JSON lồng nhau</td><td>Schema thay đổi, đọc nguyên object theo id</td><td>Cần JOIN nhiều bảng, transaction nhiều document</td></tr>
-              <tr><td><strong>Wide-column</strong></td><td>Cassandra, ScyllaDB, HBase</td><td>Row key → cột động</td><td>Ghi cực lớn, multi-DC, time-series theo key</td><td>Cần query linh hoạt, ad-hoc, aggregate phức tạp</td></tr>
-              <tr><td><strong>Key-Value</strong></td><td>Redis, DynamoDB, etcd</td><td>key → value</td><td>Lookup O(1), session, cache, counter, lock</td><td>Cần scan theo range, cần nhiều index</td></tr>
-              <tr><td><strong>Object / Blob</strong></td><td>S3, GCS, MinIO</td><td>Object bất biến + metadata</td><td>Ảnh, video, backup, log archive, data lake</td><td>Cần sửa 1 phần file, cần latency &lt; 10ms</td></tr>
-              <tr><td><strong>Time-series</strong></td><td>TimescaleDB, InfluxDB, Prometheus</td><td>timestamp + tag + value</td><td>Metric, IoT, monitoring, downsampling</td><td>Dữ liệu có update, cần join phức tạp</td></tr>
-              <tr><td><strong>Search index</strong></td><td>Elasticsearch, OpenSearch, Meilisearch</td><td>Inverted index + document</td><td>Full-text, fuzzy, facet, relevance ranking</td><td>Nguồn dữ liệu gốc (source of truth)</td></tr>
-              <tr><td><strong>Graph</strong></td><td>Neo4j, Neptune</td><td>Node + edge có thuộc tính</td><td>Quan hệ sâu nhiều tầng (bạn của bạn, fraud ring)</td><td>Dữ liệu dạng bảng đơn giản, volume cực lớn</td></tr>
-              <tr><td><strong>OLAP / Columnar</strong></td><td>ClickHouse, DuckDB, Snowflake, BigQuery</td><td>Cột, nén, vector hoá</td><td>Analytics scan hàng tỷ dòng, dashboard</td><td>Point update, transaction, độ trễ thấp từng dòng</td></tr>
-              <tr><td><strong>Vector</strong></td><td>pgvector, Pinecone, Qdrant</td><td>Embedding + ANN index (HNSW/IVF)</td><td>Semantic search, RAG, recommendation</td><td>Cần lọc chính xác tuyệt đối theo điều kiện phức tạp</td></tr>
+              <tr><td><strong>Quan hệ (OLTP)</strong></td><td>PostgreSQL, MySQL</td><td>Bảng, ràng buộc, JOIN</td><td>Cần transaction, dữ liệu có nhiều quan hệ, cần truy vấn linh hoạt</td><td>Lượng ghi cực lớn liên tục vượt sức một máy chính, dữ liệu không có cấu trúc</td></tr>
+              <tr><td><strong>Document</strong></td><td>MongoDB, Couchbase</td><td>JSON lồng nhau</td><td>Cấu trúc hay thay đổi, thường đọc cả object theo ID</td><td>Cần JOIN nhiều loại dữ liệu, transaction trên nhiều document</td></tr>
+              <tr><td><strong>Wide-column</strong></td><td>Cassandra, ScyllaDB, HBase</td><td>Partition key, trong mỗi partition dữ liệu sắp theo cột khác</td><td>Ghi cực nhiều, chạy ở nhiều data center, dữ liệu theo thời gian của từng key</td><td>Cần truy vấn tuỳ ý chưa tính trước, phép tổng hợp phức tạp</td></tr>
+              <tr><td><strong>Key-value</strong></td><td>Redis, DynamoDB, etcd</td><td>Khoá → giá trị</td><td>Tra cứu rất nhanh theo khoá: session, cache, bộ đếm, khoá phân tán</td><td>Cần tìm theo nhiều điều kiện khác nhau, cần nhiều index phụ</td></tr>
+              <tr><td><strong>Object / blob</strong></td><td>Amazon S3, Google Cloud Storage, MinIO</td><td>File không sửa được, kèm thông tin mô tả</td><td>Ảnh, video, backup, log lưu trữ lâu dài, data lake</td><td>Cần sửa một phần file, cần đọc từng mẩu nhỏ trong vài ms</td></tr>
+              <tr><td><strong>Time-series</strong></td><td>TimescaleDB, InfluxDB, Prometheus</td><td>Thời điểm + nhãn + giá trị</td><td>Số liệu đo theo thời gian, IoT, giám sát hệ thống, gộp dữ liệu cũ cho nhẹ</td><td>Dữ liệu hay bị sửa, cần JOIN phức tạp</td></tr>
+              <tr><td><strong>Search index</strong></td><td>Elasticsearch, OpenSearch, Meilisearch</td><td>Inverted index (bài 2.7)</td><td>Tìm kiếm văn bản, chịu lỗi chính tả, bộ lọc nhiều tiêu chí, xếp hạng</td><td>Làm nơi lưu dữ liệu gốc (source of truth)</td></tr>
+              <tr><td><strong>Graph</strong></td><td>Neo4j, Amazon Neptune</td><td>Nút và cạnh có thuộc tính</td><td>Quan hệ nhiều tầng: bạn của bạn, phát hiện nhóm gian lận</td><td>Dữ liệu dạng bảng đơn giản</td></tr>
+              <tr><td><strong>OLAP / columnar</strong></td><td>ClickHouse, DuckDB, Snowflake, BigQuery</td><td>Lưu theo cột, nén mạnh</td><td>Phân tích quét hàng tỉ dòng, dashboard</td><td>Cập nhật từng dòng, transaction, cần độ trễ thấp cho từng dòng</td></tr>
+              <tr><td><strong>Vector</strong></td><td>pgvector, Pinecone, Qdrant</td><td>Embedding và index tìm gần đúng (HNSW, IVF)</td><td>Tìm theo ngữ nghĩa, RAG cho ứng dụng AI, gợi ý</td><td>Cần kết quả chính xác tuyệt đối (index vector chỉ tìm gần đúng)</td></tr>
             </tbody>
           </table>
         </div>
@@ -44,7 +52,7 @@ sectionId: "overview"
             <path d="M166,176 C230,176 240,300 300,300" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m3a)"/>
 
             <rect x="300" y="20" width="404" height="58" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="316" y="42" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Lookup theo id, không cần JOIN</text>
+            <text x="316" y="42" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Đọc ghi theo ID, không cần JOIN</text>
             <text x="316" y="62" font-family="JetBrains Mono, monospace" font-size="11" fill="#505a68">→ KV (Redis/DynamoDB) hoặc Document</text>
 
             <rect x="300" y="104" width="404" height="58" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
@@ -52,30 +60,30 @@ sectionId: "overview"
             <text x="316" y="146" font-family="JetBrains Mono, monospace" font-size="11" fill="#505a68">→ Relational (Postgres/MySQL)</text>
 
             <rect x="300" y="188" width="404" height="58" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="316" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Append liên tục theo thời gian</text>
+            <text x="316" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Ghi nối liên tục theo thời gian</text>
             <text x="316" y="230" font-family="JetBrains Mono, monospace" font-size="11" fill="#505a68">→ Time-series / Wide-column</text>
 
             <rect x="300" y="272" width="404" height="58" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="316" y="294" font-family="Plus Jakarta Sans, sans-serif" font-size="12" font-weight="800" fill="#151515">Tìm theo từ khoá / ngữ nghĩa</text>
             <text x="316" y="314" font-family="JetBrains Mono, monospace" font-size="11" fill="#505a68">→ Search index / Vector DB</text>
           </svg>
-          <div class="diagram-cap">Hình 3.1 — Bốn nhóm access pattern chiếm ~90% quyết định chọn storage</div>
+          <div class="diagram-cap">Hình 3.1 — Bốn nhóm access pattern hay gặp nhất và loại storage tương ứng. Bắt đầu từ câu hỏi "ứng dụng đọc ghi dữ liệu thế nào?", không phải từ tên công nghệ.</div>
         </div>
 
         <h3>Năm câu hỏi phải trả lời trước khi chọn</h3>
         <ol class="list-num">
-          <li><strong>Tỉ lệ đọc/ghi là bao nhiêu?</strong> 100:1 (đọc nhiều) thiên về B+ tree + cache + read replica. 1:100 (ghi nhiều) thiên về LSM tree.</li>
-          <li><strong>Cần nhất quán mức nào?</strong> Trừ tiền, tồn kho: cần strong consistency, ưu tiên DB quan hệ có transaction. Đếm view, gợi ý sản phẩm: eventual consistency được.</li>
-          <li><strong>Có cần transaction nhiều entity không?</strong> Nếu có, SQL gần như bắt buộc — hoặc phải tự xây Saga (Module 4).</li>
-          <li><strong>Query có biết trước không?</strong> NoSQL yêu cầu biết trước access pattern để thiết kế partition key. Nếu cần ad-hoc query, SQL/OLAP.</li>
-          <li><strong>Dung lượng và tốc độ tăng?</strong> 10GB tăng 1GB/năm thì một Postgres là đủ trong nhiều năm. 10TB tăng 1TB/ngày thì phải nghĩ khác.</li>
+          <li><strong>Tỉ lệ đọc/ghi là bao nhiêu?</strong> Đọc nhiều (100:1) thì hợp với database dùng B+ tree, kèm cache và read replica. Ghi nhiều (1:100) thì hợp với engine kiểu LSM tree (bài 3.2).</li>
+          <li><strong>Cần nhất quán đến mức nào?</strong> Trừ tiền, tồn kho thì cần strong consistency, nên ưu tiên database quan hệ có transaction. Đếm lượt xem, gợi ý sản phẩm thì eventual consistency là đủ.</li>
+          <li><strong>Có cần transaction trên nhiều đối tượng không?</strong> Ví dụ trừ tiền tài khoản A và cộng tiền tài khoản B cùng lúc. Nếu có, database quan hệ gần như là lựa chọn bắt buộc; nếu không thì phải tự xây cơ chế như Saga (bài 4.4).</li>
+          <li><strong>Đã biết trước các truy vấn chưa?</strong> Nhiều NoSQL đòi hỏi biết trước cách đọc để thiết kế khoá phân vùng (partition key). Nếu sẽ cần truy vấn tuỳ ý, chọn SQL hoặc OLAP.</li>
+          <li><strong>Dữ liệu lớn cỡ nào và tăng nhanh ra sao?</strong> 10 GB, mỗi năm tăng 1 GB thì một PostgreSQL đủ dùng nhiều năm. 10 TB, mỗi ngày tăng 1 TB thì phải nghĩ khác hẳn.</li>
         </ol>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Polyglot persistence — đúng nhưng đắt</div>
-            <p>Dùng nhiều loại storage cho từng nhu cầu là hợp lý về kỹ thuật, nhưng mỗi loại thêm vào là thêm một hệ thống phải vận hành, backup, nâng cấp, monitoring, và <strong>thêm một nguồn bất nhất quán</strong> (đồng bộ giữa chúng ra sao?). Trong phỏng vấn, hãy nêu 2–3 loại có lý do rõ ràng thay vì liệt kê 7 loại. Nếu chưa có lý do chính đáng, <span class="kw">bắt đầu bằng PostgreSQL</span>: nó có JSONB, full-text search, geo (PostGIS), queue nhẹ, và cả vector (pgvector) — đủ xa trước khi cần hệ chuyên dụng.</p>
+            <div class="callout-title">Dùng nhiều loại storage: đúng nhưng đắt</div>
+            <p>Dùng mỗi loại storage cho đúng nhu cầu của nó (gọi là <em>polyglot persistence</em>) là hợp lý về kỹ thuật. Nhưng mỗi loại thêm vào là thêm một hệ thống phải vận hành, sao lưu, nâng cấp, giám sát, và <strong>thêm một chỗ dữ liệu có thể lệch nhau</strong>. Khi phỏng vấn, hãy nêu 2–3 loại có lý do rõ ràng thay vì liệt kê 7 loại. Nếu chưa có lý do chính đáng, <span class="kw">bắt đầu bằng PostgreSQL</span>: nó lưu được JSON (JSONB), có tìm kiếm văn bản, dữ liệu bản đồ (PostGIS), làm hàng đợi nhẹ được, và có cả vector (pgvector). Đủ dùng rất lâu trước khi cần hệ thống chuyên dụng.</p>
           </div>
         </div>
 
@@ -83,6 +91,19 @@ sectionId: "overview"
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Câu nói ghi điểm</div>
-            <p>"Tôi bắt đầu với một Postgres có read replica vì access pattern chưa rõ và dữ liệu còn nhỏ. Khi write vượt ~50k/s hoặc bảng vượt ~2TB, tôi sẽ tách phần append-only sang wide-column, và phần search sang Elasticsearch đồng bộ qua CDC. Việc tách này không đổi API, chỉ đổi implementation." — thể hiện bạn biết <em>ngưỡng</em> chứ không chỉ biết tên công nghệ.</p>
+            <p>"Tôi bắt đầu với một PostgreSQL có read replica, vì access pattern chưa rõ và dữ liệu còn nhỏ. Khi lượng ghi tiến gần giới hạn của một máy chính, hoặc bảng lên tới vài TB, tôi sẽ tách phần dữ liệu chỉ ghi nối thêm sang wide-column, và phần tìm kiếm sang Elasticsearch, đồng bộ qua CDC. Phía client không phải thay đổi gì, chỉ thay đổi bên trong." Câu này cho thấy bạn biết <em>khi nào</em> cần đổi, không chỉ biết tên công nghệ.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Chọn storage theo access pattern và mức nhất quán cần có, không theo độ nổi tiếng.</li>
+              <li>OLTP cho thao tác nhỏ và nhanh hằng ngày; OLAP cho phân tích quét lượng dữ liệu lớn.</li>
+              <li>Trả lời năm câu hỏi: tỉ lệ đọc/ghi, mức nhất quán, có cần transaction không, truy vấn đã biết trước chưa, dữ liệu lớn cỡ nào.</li>
+              <li>Mỗi loại storage thêm vào là thêm chi phí vận hành. Chưa rõ thì bắt đầu bằng PostgreSQL.</li>
+            </ul>
           </div>
         </div>

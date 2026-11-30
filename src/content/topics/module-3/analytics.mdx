@@ -1,36 +1,39 @@
 ---
 title: "Data warehouse & ML serving — khi dữ liệu phải phục vụ hai kiểu đọc khác nhau"
-description: "OLTP tối ưu cho ghi từng dòng và đọc theo khoá. OLAP tối ưu cho quét cột và tổng hợp. Ép một hệ làm cả hai là nguồn gốc của phần lớn sự cố hiệu năng ở quy mô lớn."
+description: "Database ứng dụng (OLTP) giỏi ghi và đọc từng dòng. Hệ thống phân tích (OLAP) giỏi quét hàng tỉ dòng để tính tổng. Ép một hệ thống làm cả hai là nguồn gốc của rất nhiều sự cố hiệu năng. Bài này nói về data warehouse, data lake và cách phục vụ mô hình học máy."
 module: 3
 order: 9
 num: "3.9"
 sectionId: "analytics"
 ---
-<p>OLTP tối ưu cho <span class="kw">ghi từng dòng</span> và <span class="kw">đọc theo khoá</span>. OLAP tối ưu cho <span class="kw">quét cột</span> và <span class="kw">tổng hợp</span>. Ép một hệ làm cả hai là nguồn gốc của phần lớn sự cố hiệu năng ở quy mô lớn — và cũng là chỗ phân biệt người đã vận hành hệ thật với người mới đọc blog.</p>
+<p>Bài 3.1 đã phân biệt hai kiểu công việc với dữ liệu. <span class="kw">OLTP</span> là các thao tác nhỏ của ứng dụng: <span class="kw">ghi từng dòng</span>, <span class="kw">đọc theo khoá</span>, như đặt hàng hay xem hồ sơ. <span class="kw">OLAP</span> là phân tích: <span class="kw">quét hàng triệu dòng</span> để <span class="kw">tính tổng</span>, như "doanh thu theo tỉnh trong 3 năm". Hai kiểu này cần cách lưu dữ liệu ngược nhau. Ép một database làm cả hai là nguồn gốc của rất nhiều sự cố hiệu năng: một báo cáo nặng chạy trên database chính có thể làm chậm cả trang thanh toán.</p>
 
-        <h3>Vì sao không thể dùng chung một database</h3>
+        <h3>Vì sao không dùng chung một database</h3>
+        <p>Khác biệt lớn nhất nằm ở cách xếp dữ liệu trên đĩa. Database OLTP lưu <strong>theo dòng</strong>: mọi cột của một đơn hàng nằm cạnh nhau, đọc một đơn chỉ cần một lần đọc. Database OLAP lưu <strong>theo cột</strong>: mọi giá trị của cột <code>total</code> nằm cạnh nhau, nên tính tổng cột <code>total</code> chỉ cần đọc đúng cột đó, bỏ qua 49 cột còn lại.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Tiêu chí</th><th>OLTP (Postgres, MySQL)</th><th>OLAP (ClickHouse, BigQuery, Snowflake)</th></tr></thead>
+            <thead><tr><th>Tiêu chí</th><th>OLTP (PostgreSQL, MySQL)</th><th>OLAP (ClickHouse, BigQuery, Snowflake)</th></tr></thead>
             <tbody>
               <tr><td><strong>Truy vấn điển hình</strong></td><td><code>SELECT * FROM orders WHERE id = ?</code></td><td><code>SELECT region, sum(total) FROM orders GROUP BY 1</code></td></tr>
-              <tr><td><strong>Lưu trữ</strong></td><td>Row-oriented: một dòng nằm liền nhau</td><td>Column-oriented: một cột nằm liền nhau</td></tr>
-              <tr><td><strong>Vì sao columnar nhanh</strong></td><td>—</td><td>Query chỉ đọc 3/50 cột → đọc ít hơn ~94% byte; cùng kiểu dữ liệu nên nén tốt hơn 5–20×</td></tr>
-              <tr><td><strong>Ghi</strong></td><td>Nhiều ghi nhỏ, transaction, khoá hàng</td><td>Ghi theo batch lớn (bulk insert); update rất đắt</td></tr>
-              <tr><td><strong>Số dòng mỗi query</strong></td><td>1–1.000</td><td>10⁶–10⁹</td></tr>
-              <tr><td><strong>Độ trễ chấp nhận</strong></td><td>1–20ms</td><td>0,5–60 giây</td></tr>
-              <tr><td><strong>Index</strong></td><td>B-tree trên khoá</td><td>Zone map / min-max, sparse index, partition pruning</td></tr>
-              <tr><td><strong>Điểm chết</strong></td><td>Chạy <code>GROUP BY</code> trên 500M dòng làm nghẽn cả hệ</td><td>Chạy <code>UPDATE ... WHERE id = 1</code> là một lần rewrite part</td></tr>
+              <tr><td><strong>Cách lưu</strong></td><td>Theo dòng: các cột của một dòng nằm liền nhau</td><td>Theo cột: các giá trị của một cột nằm liền nhau</td></tr>
+              <tr><td><strong>Vì sao lưu theo cột nhanh</strong></td><td>Không áp dụng</td><td>Truy vấn chỉ cần 3 trong 50 cột thì đọc ít hơn khoảng 94% dữ liệu; các giá trị cùng kiểu nằm cạnh nhau nên nén tốt hơn 5–20 lần</td></tr>
+              <tr><td><strong>Ghi</strong></td><td>Nhiều lần ghi nhỏ, có transaction</td><td>Ghi theo lô lớn; sửa từng dòng rất tốn kém</td></tr>
+              <tr><td><strong>Số dòng mỗi truy vấn</strong></td><td>1 đến vài nghìn</td><td>Hàng triệu đến hàng tỉ</td></tr>
+              <tr><td><strong>Độ trễ chấp nhận được</strong></td><td>1–20&nbsp;ms</td><td>Nửa giây đến một phút</td></tr>
+              <tr><td><strong>Index</strong></td><td>B-tree trên khoá</td><td>Ghi nhớ giá trị nhỏ nhất, lớn nhất của từng khối để bỏ qua khối không liên quan; chia theo thời gian</td></tr>
+              <tr><td><strong>Điểm yếu chết người</strong></td><td>Một câu <code>GROUP BY</code> trên 500 triệu dòng làm nghẽn cả hệ thống</td><td>Một câu <code>UPDATE ... WHERE id = 1</code> có thể buộc ghi lại cả một khối dữ liệu lớn</td></tr>
             </tbody>
           </table>
         </div>
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Số liệu để thấy khác biệt không phải "hơi khác"</div>
-            <p>Bảng 200 triệu dòng, 50 cột. Query doanh thu theo vùng đọc 3 cột. Row store phải đọc cả 50 cột: <strong>~40 GB</strong>. Column store chỉ đọc 3 cột đã nén: <strong>~0,4 GB</strong> — nhanh hơn khoảng <strong>100×</strong>, chưa tính vector hoá. Cùng máy, cùng ổ đĩa. Đây là lý do "dùng Postgres cho analytics" chỉ chịu được tới vài chục triệu dòng.</p>
+            <div class="callout-title">Khác biệt không phải "hơi khác"</div>
+            <p>Bảng 200 triệu dòng, 50 cột. Truy vấn doanh thu theo vùng chỉ cần 3 cột. Database lưu theo dòng phải đọc cả 50 cột, khoảng <strong>40 GB</strong>. Database lưu theo cột chỉ đọc 3 cột đã nén, khoảng <strong>0,4 GB</strong>, tức ít hơn khoảng <strong>100 lần</strong>, trên cùng một máy và cùng ổ đĩa. Vì vậy dùng PostgreSQL cho phân tích chỉ ổn tới khoảng vài chục triệu dòng.</p>
           </div>
         </div>
+
+        <p>Dữ liệu từ database OLTP được đưa sang hệ thống phân tích qua CDC (bài 3.7). Người ta thường nạp dữ liệu thô vào trước rồi mới biến đổi bên trong hệ thống phân tích, gọi là <strong>ELT</strong> (Extract, Load, Transform). Cách cũ hơn là biến đổi trước rồi mới nạp, gọi là <strong>ETL</strong>. ELT giữ được dữ liệu gốc, nên khi phát hiện công thức biến đổi sai, bạn tính lại được. Công cụ <strong>dbt</strong> hay được dùng cho bước biến đổi: bạn viết các câu SQL, dbt chạy chúng theo đúng thứ tự phụ thuộc.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 350" role="img" aria-label="Luồng dữ liệu từ OLTP qua CDC vào data lake và warehouse, rồi tới BI và ML serving với feature store">
@@ -39,7 +42,7 @@ sectionId: "analytics"
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="16" y="20" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">MỘT NGUỒN GHI — NHIỀU CÁCH ĐỌC</text>
+            <text x="16" y="20" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">MỘT NGUỒN GHI, NHIỀU CÁCH ĐỌC</text>
 
             <rect x="16" y="36" width="150" height="62" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="91" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="800" fill="#151515">OLTP</text>
@@ -65,17 +68,17 @@ sectionId: "analytics"
             <path d="M326,67 L354,67" stroke="#505a68" stroke-width="2" marker-end="url(#m3an)"/>
             <path d="M516,67 L544,67" stroke="#505a68" stroke-width="2" marker-end="url(#m3an)"/>
 
-            <text x="436" y="120" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">ELT: nạp thô trước, transform sau — giữ được dữ liệu gốc để chạy lại</text>
+            <text x="436" y="120" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">ELT: nạp dữ liệu thô trước, biến đổi sau, nên luôn còn dữ liệu gốc để tính lại</text>
 
             <rect x="16" y="140" width="352" height="120" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="162" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="800" fill="#151515">Batch — cho báo cáo</text>
+            <text x="34" y="162" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="800" fill="#151515">Batch: cho báo cáo</text>
             <text x="34" y="182" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Chạy 1h/lần, quét toàn bộ partition mới</text>
             <text x="34" y="198" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Đơn giản, dễ chạy lại khi sai</text>
-            <text x="34" y="214" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Kết quả trễ 1h — chấp nhận được cho BI</text>
+            <text x="34" y="214" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Kết quả trễ 1h, chấp nhận được cho báo cáo</text>
             <text x="34" y="236" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">dbt run --select daily_revenue</text>
 
             <rect x="392" y="140" width="352" height="120" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="410" y="162" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="800" fill="#151515">Streaming — cho dashboard realtime</text>
+            <text x="410" y="162" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="800" fill="#151515">Streaming: cho dashboard thời gian thực</text>
             <text x="410" y="182" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Cửa sổ trượt, aggregation tăng dần</text>
             <text x="410" y="198" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Phức tạp hơn: watermark, late event, exactly-once</text>
             <text x="410" y="214" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Chỉ dùng khi trễ 1h thật sự gây thiệt hại</text>
@@ -83,72 +86,86 @@ sectionId: "analytics"
 
             <rect x="16" y="280" width="352" height="56" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
             <text x="34" y="302" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="800" fill="#151515">BI / dashboard</text>
-            <text x="34" y="320" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Metabase, Superset — đọc từ warehouse</text>
+            <text x="34" y="320" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Metabase, Superset: đọc từ warehouse</text>
 
             <rect x="392" y="280" width="352" height="56" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="410" y="302" font-family="Plus Jakarta Sans, sans-serif" font-size="10.5" font-weight="800" fill="#151515">ML serving</text>
             <text x="410" y="320" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">Feature store: cùng feature cho train và serve</text>
           </svg>
-          <div class="diagram-cap">Hình 3.9 — OLTP → CDC → lake → warehouse → BI và ML: một nguồn ghi, nhiều kiểu đọc</div>
+          <div class="diagram-cap">Hình 3.9 — Dữ liệu đi từ OLTP qua CDC vào data lake và warehouse, rồi phục vụ báo cáo (BI) và mô hình học máy (ML): một nguồn ghi, nhiều kiểu đọc.</div>
         </div>
 
-        <h3>Lake, warehouse, lakehouse — chọn cái nào</h3>
+        <h3>Data lake, data warehouse, lakehouse</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th></th><th>Data lake</th><th>Data warehouse</th><th>Lakehouse</th></tr></thead>
             <tbody>
-              <tr><td><strong>Lưu gì</strong></td><td>Mọi thứ thô: JSON, log, ảnh, Parquet</td><td>Dữ liệu đã mô hình hoá, schema chặt</td><td>Parquet trên object storage + catalog + transaction log</td></tr>
-              <tr><td><strong>Chi phí</strong></td><td>Rẻ nhất (S3 ~0,023 USD/GB/tháng)</td><td>Đắt (compute tách rời, tính theo query hoặc slot)</td><td>Gần lake</td></tr>
-              <tr><td><strong>Ai query</strong></td><td>Data engineer, scientist — cần biết schema</td><td>Analyst, BI tool — SQL là đủ</td><td>Cả hai</td></tr>
-              <tr><td><strong>Điểm yếu</strong></td><td>Dễ thành "data swamp": không ai biết bảng nào đúng</td><td>Khoá nhà cung cấp; chi phí khó đoán</td><td>Mới hơn, công cụ chưa chín đều</td></tr>
-              <tr><td><strong>Ví dụ</strong></td><td>S3 + Athena, GCS + Dataproc</td><td>Snowflake, BigQuery, Redshift, ClickHouse</td><td>Delta Lake, Iceberg, Hudi</td></tr>
+              <tr><td><strong>Lưu gì</strong></td><td>Mọi thứ ở dạng thô: JSON, log, ảnh, file Parquet trên object storage</td><td>Dữ liệu đã được sắp xếp thành bảng, cấu trúc chặt chẽ</td><td>File Parquet trên object storage, cộng thêm một lớp quản lý cho phép transaction</td></tr>
+              <tr><td><strong>Chi phí</strong></td><td>Rẻ nhất (S3 khoảng 0,023 USD/GB/tháng)</td><td>Đắt hơn, thường tính theo lượng dữ liệu mỗi truy vấn quét hoặc theo năng lực tính toán thuê</td><td>Gần như lake</td></tr>
+              <tr><td><strong>Ai dùng</strong></td><td>Kỹ sư dữ liệu, nhà khoa học dữ liệu, cần tự hiểu cấu trúc</td><td>Nhà phân tích, công cụ báo cáo; biết SQL là đủ</td><td>Cả hai</td></tr>
+              <tr><td><strong>Điểm yếu</strong></td><td>Dễ thành "đầm lầy dữ liệu": không ai biết bảng nào đúng</td><td>Phụ thuộc nhà cung cấp; chi phí khó đoán</td><td>Phải tự vận hành nhiều phần hơn warehouse</td></tr>
+              <tr><td><strong>Ví dụ</strong></td><td>S3 + Athena, GCS + Dataproc</td><td>Snowflake, BigQuery, Redshift, ClickHouse</td><td>Apache Iceberg, Delta Lake, Apache Hudi</td></tr>
             </tbody>
           </table>
         </div>
-        <p><span class="kw">Iceberg</span> và Delta Lake giải quyết đúng vấn đề khó nhất của lake thuần: <em>transaction</em> trên object storage. Không có chúng, một job ghi dở là cả bảng đọc ra rác; có chúng, bạn có snapshot, time travel và schema evolution. Nếu phải chọn một thứ để học trong nhóm này, chọn Iceberg.</p>
+        <p><span class="kw">Iceberg</span> và Delta Lake giải quyết vấn đề khó nhất của data lake thuần: <em>transaction</em> trên object storage. Thiếu chúng, một job ghi dở dang có thể để cả bảng ở trạng thái nửa cũ nửa mới. Có chúng, bạn có snapshot (ảnh chụp từng phiên bản), xem lại dữ liệu tại một thời điểm trong quá khứ (time travel), và đổi cấu trúc bảng an toàn.</p>
 
-        <h3>Mô hình hoá: star schema vẫn thắng</h3>
+        <h3>Mô hình hoá dữ liệu phân tích: star schema</h3>
+        <p>Trong warehouse, dữ liệu thường được xếp theo <strong>star schema</strong> (lược đồ hình sao): một bảng sự kiện ở giữa, xung quanh là các bảng mô tả.</p>
         <ul class="list-bullet">
-          <li><strong>Fact table</strong> — sự kiện đo được, chỉ chứa khoá ngoại và số: <code>fact_order(order_key, date_key, product_key, customer_key, qty, amount)</code>. Lớn nhất, tăng mãi.</li>
-          <li><strong>Dimension</strong> — ngữ cảnh để lọc và nhóm: <code>dim_product</code>, <code>dim_customer</code>, <code>dim_date</code>. Nhỏ, đổi chậm.</li>
-          <li><strong>Vì sao không chuẩn hoá 3NF:</strong> mỗi join trong OLAP là một lần quét thêm hàng chục triệu dòng. Denormalize có kiểm soát rẻ hơn nhiều so với join runtime. Đây là lý do ngược hoàn toàn với OLTP.</li>
-          <li><strong>Slowly changing dimension type 2</strong> — giữ lịch sử bằng cột <code>valid_from</code>/<code>valid_to</code>/<code>is_current</code>. Cần khi báo cáo phải trả lời "tháng 3 khách này thuộc vùng nào" — một câu hỏi rất hay bị bỏ sót.</li>
+          <li><strong>Bảng sự kiện</strong> (fact table): mỗi dòng là một sự kiện đo được, chỉ chứa khoá trỏ sang bảng mô tả và các con số: <code>fact_order(order_key, date_key, product_key, customer_key, qty, amount)</code>. Bảng lớn nhất, tăng mãi.</li>
+          <li><strong>Bảng mô tả</strong> (dimension): ngữ cảnh để lọc và nhóm, như <code>dim_product</code>, <code>dim_customer</code>, <code>dim_date</code>. Nhỏ, ít thay đổi.</li>
+          <li><strong>Vì sao không chuẩn hoá triệt để như OLTP:</strong> mỗi phép JOIN trong OLAP có thể phải quét thêm hàng chục triệu dòng. Lưu lặp dữ liệu có kiểm soát rẻ hơn nhiều so với JOIN lúc truy vấn, ngược hẳn với thói quen thiết kế database OLTP.</li>
+          <li><strong>Giữ lịch sử thay đổi</strong> (slowly changing dimension type 2): khi khách hàng chuyển tỉnh, không sửa dòng cũ mà thêm dòng mới, kèm các cột <code>valid_from</code>, <code>valid_to</code>, <code>is_current</code>. Cần khi báo cáo phải trả lời "tháng 3 khách này ở tỉnh nào", một câu hỏi rất hay bị bỏ sót.</li>
         </ul>
 
-        <h3>ML serving — nơi dữ liệu và mô hình gặp nhau</h3>
-        <p>Một mô hình chạy tốt trong notebook và tệ trong production thường không phải vì mô hình, mà vì <span class="kw-r">training-serving skew</span> — feature lúc train tính bằng Spark trên dữ liệu lịch sử, lúc serve tính bằng Python trên request hiện tại, và hai bên lệch nhau ở cách xử lý null, múi giờ, hoặc đơn vị.</p>
+        <h3>Phục vụ mô hình học máy</h3>
+        <p>Mô hình học máy (ML) dự đoán dựa trên các <strong>feature</strong> (đặc trưng), ví dụ "số đơn của khách trong 30 ngày qua". Mô hình được <em>train</em> (huấn luyện) trên dữ liệu lịch sử, rồi được <em>serve</em> (phục vụ) để dự đoán cho từng request thật. Một mô hình chạy tốt khi thử nghiệm nhưng tệ khi chạy thật thường không phải do mô hình, mà do <span class="kw-r">training-serving skew</span> (lệch giữa lúc huấn luyện và lúc phục vụ): feature lúc train được tính bằng Spark trên dữ liệu lịch sử, lúc serve được tính bằng code Python khác, và hai bên lệch nhau ở cách xử lý giá trị rỗng, múi giờ hay đơn vị.</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Thành phần</th><th>Vai trò</th><th>Yêu cầu</th><th>Công cụ</th></tr></thead>
             <tbody>
-              <tr><td><strong>Offline store</strong></td><td>Tính feature trên dữ liệu lịch sử để train</td><td>Throughput lớn, chấp nhận trễ hàng giờ</td><td>Warehouse, Parquet trên S3</td></tr>
-              <tr><td><strong>Online store</strong></td><td>Trả feature trong vài ms lúc dự đoán</td><td>p99 &lt; 10ms, key-value, TTL</td><td>Redis, DynamoDB, Cassandra</td></tr>
-              <tr><td><strong>Feature pipeline</strong></td><td>Đảm bảo hai bên tính <em>cùng một định nghĩa</em></td><td>Một chỗ định nghĩa, hai chỗ thực thi</td><td>Feast, Tecton, hoặc tự viết</td></tr>
-              <tr><td><strong>Model server</strong></td><td>Nạp model, chạy inference</td><td>Batch cho 10.000 item; realtime cho 1 user</td><td>TorchServe, Triton, ONNX Runtime, vLLM</td></tr>
-              <tr><td><strong>Model registry</strong></td><td>Version, lineage, ai deploy bản nào</td><td>Rollback trong 1 phút</td><td>MLflow, SageMaker Registry</td></tr>
+              <tr><td><strong>Offline store</strong></td><td>Tính feature trên dữ liệu lịch sử để train</td><td>Xử lý được lượng lớn, chấp nhận trễ hàng giờ</td><td>Warehouse, Parquet trên S3</td></tr>
+              <tr><td><strong>Online store</strong></td><td>Trả feature trong vài ms khi cần dự đoán</td><td>P99 dưới 10&nbsp;ms, tra theo khoá, có hạn dùng</td><td>Redis, DynamoDB, Cassandra</td></tr>
+              <tr><td><strong>Feature store / pipeline</strong></td><td>Đảm bảo hai bên tính feature theo <em>cùng một định nghĩa</em></td><td>Định nghĩa ở một chỗ, chạy ở hai nơi</td><td>Feast, Tecton, hoặc tự xây</td></tr>
+              <tr><td><strong>Model server</strong></td><td>Nạp mô hình và chạy dự đoán</td><td>Theo lô cho hàng nghìn item; tức thì cho từng người dùng</td><td>TorchServe, Triton, ONNX Runtime, vLLM</td></tr>
+              <tr><td><strong>Model registry</strong></td><td>Quản lý phiên bản mô hình, ai deploy bản nào, từ dữ liệu nào</td><td>Quay về bản cũ trong vòng một phút</td><td>MLflow, SageMaker Model Registry</td></tr>
             </tbody>
           </table>
         </div>
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Bốn sự cố ML production hay gặp nhất</div>
-            <p><strong>(1) Skew feature</strong> — như trên; cách chống là log feature vector thật sự dùng lúc serve, rồi so phân phối với lúc train hằng ngày. <strong>(2) Model mới tệ hơn model cũ</strong> — luôn có shadow mode hoặc canary 1% trước khi đổi 100%. <strong>(3) Point-in-time correctness</strong> — khi tạo tập train, phải dùng đúng giá trị feature tại thời điểm đó, không phải giá trị hiện tại; nếu không, mô hình học được tương lai và điểm offline đẹp mà online tệ. <strong>(4) Nhãn đến muộn</strong> — nhãn "khách có huỷ trong 30 ngày" chỉ có sau 30 ngày; pipeline phải chờ và backfill, không được train bằng nhãn rỗng.</p>
+            <div class="callout-title">Bốn sự cố ML hay gặp nhất khi chạy thật</div>
+            <p><strong>(1) Lệch feature</strong>: như trên. Cách chống: ghi log feature thật sự được dùng lúc serve, rồi hằng ngày so phân phối với lúc train. <strong>(2) Mô hình mới tệ hơn mô hình cũ</strong>: luôn chạy thử ở chế độ bóng (shadow, chạy song song nhưng chưa dùng kết quả) hoặc cho 1% người dùng trước khi chuyển hết. <strong>(3) Dùng nhầm dữ liệu tương lai</strong>: khi tạo tập train, phải lấy đúng giá trị feature <em>tại thời điểm</em> của mỗi mẫu, không phải giá trị hiện tại. Nếu không, mô hình "nhìn thấy tương lai", điểm khi thử nghiệm rất đẹp nhưng chạy thật thì tệ. <strong>(4) Nhãn đến muộn</strong>: nhãn "khách có huỷ dịch vụ trong 30 ngày không" chỉ có sau 30 ngày; pipeline phải chờ và bổ sung sau, không được train bằng nhãn rỗng.</p>
           </div>
         </div>
 
-        <h3>Chọn công cụ theo quy mô, không theo độ hot</h3>
+        <h3>Chọn công cụ theo quy mô</h3>
         <ul class="list-bullet">
-          <li><strong>&lt; 50 triệu dòng:</strong> Postgres + materialized view là đủ. Không cần warehouse, không cần Spark. Rất nhiều "data platform" chỉ là một Postgres replica và vài view.</li>
-          <li><strong>50 triệu – 5 tỷ dòng:</strong> ClickHouse hoặc BigQuery. ClickHouse rẻ và nhanh cho dashboard, nhưng join kém và update đắt; BigQuery không phải vận hành nhưng chi phí query khó đoán.</li>
-          <li><strong>Nhiều nguồn, nhiều định dạng, cần giữ thô:</strong> lake + Iceberg + một engine query (Trino, Athena, Spark). Đây là kiến trúc mặc định của công ty có hơn 10 nguồn dữ liệu.</li>
-          <li><strong>Cần realtime dưới 1 giây:</strong> thêm Flink hoặc Materialize. Nhưng trước khi thêm, hãy đo xem dashboard trễ 5 phút có thật sự làm mất tiền không — thường là không.</li>
+          <li><strong>Dưới khoảng 50 triệu dòng:</strong> PostgreSQL (tốt nhất là một replica riêng cho báo cáo) kèm materialized view là đủ. Không cần warehouse, không cần Spark.</li>
+          <li><strong>Từ 50 triệu tới vài tỉ dòng:</strong> ClickHouse hoặc BigQuery. ClickHouse rẻ và rất nhanh cho dashboard, nhưng JOIN yếu và sửa dữ liệu tốn kém; BigQuery không phải vận hành nhưng chi phí khó đoán.</li>
+          <li><strong>Nhiều nguồn, nhiều định dạng, cần giữ dữ liệu thô:</strong> data lake với Iceberg, cộng một engine truy vấn như Trino, Athena hay Spark.</li>
+          <li><strong>Cần số liệu trễ dưới 1 giây:</strong> thêm xử lý luồng như Flink hoặc Materialize. Nhưng trước đó, hãy kiểm tra dashboard trễ 5 phút có thật sự làm mất tiền không. Thường là không.</li>
         </ul>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Câu trả lời mẫu khi phỏng vấn hỏi về analytics hoặc ML</div>
-            <p>"OLTP giữ nguyên cho giao dịch. Tôi phát change qua CDC vào Kafka, đổ Parquet vào lake để giữ dữ liệu thô, rồi transform bằng dbt vào warehouse cho BI. Với ML, tôi định nghĩa feature một lần trong feature store, offline đọc từ lake, online nạp vào Redis với cùng định nghĩa — và log feature vector lúc serve để phát hiện skew. Model đi qua registry, canary 1%, rollback tự động nếu AUC giảm quá ngưỡng." — ba câu, nêu được cả luồng dữ liệu, cả bẫy skew, cả quy trình deploy.</p>
+            <div class="callout-title">Câu trả lời mẫu khi phỏng vấn hỏi về phân tích hoặc ML</div>
+            <p>"Database OLTP chỉ phục vụ giao dịch. Tôi phát thay đổi qua CDC vào Kafka, ghi thành Parquet vào data lake để giữ dữ liệu thô, rồi dùng dbt biến đổi vào warehouse cho báo cáo. Với ML, mỗi feature được định nghĩa một lần trong feature store: offline đọc từ lake, online nạp vào Redis theo cùng định nghĩa, và tôi ghi log feature lúc serve để phát hiện lệch. Mô hình mới đi qua registry, chạy thử cho 1% người dùng, và tự quay về bản cũ nếu các chỉ số thực tế như tỉ lệ click hay tỉ lệ lỗi xấu đi." Ba câu, nêu đủ luồng dữ liệu, cái bẫy lệch feature và quy trình đưa mô hình lên.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>OLTP lưu theo dòng, hợp với thao tác nhỏ. OLAP lưu theo cột, hợp với quét và tính tổng. Đừng chạy báo cáo nặng trên database chính.</li>
+              <li>Dữ liệu đi qua CDC vào lake hoặc warehouse; ELT giữ dữ liệu thô để tính lại được.</li>
+              <li>Warehouse dùng star schema: bảng sự kiện ở giữa, bảng mô tả xung quanh.</li>
+              <li>ML cần feature tính cùng một cách khi train và khi serve, và không được dùng dữ liệu tương lai khi tạo tập train.</li>
+            </ul>
           </div>
         </div>
