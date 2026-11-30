@@ -1,87 +1,122 @@
 ---
 title: "Khung 45 phút — phân bổ thời gian và những gì phải nói"
-description: "Buổi phỏng vấn system design là một bài tập quản lý thời gian có cấu trúc. Người trượt thường không phải vì thiếu kiến thức mà vì dùng 30 phút để vẽ diagram rồi hết giờ ở phần quan trọng nhất: trade-off và failure."
+description: "Phỏng vấn system design là bài tập quản lý thời gian. Bài này chia 45 phút thành sáu giai đoạn, cho kịch bản mẫu 10 phút đầu và một khung năm bước để trình bày bất kỳ thành phần nào."
 module: 7
 order: 1
 num: "7.1"
 sectionId: "framework"
 ---
-<p>Buổi phỏng vấn system design là một bài tập <span class="kw">quản lý thời gian có cấu trúc</span>. Người trượt thường không phải vì thiếu kiến thức mà vì dùng 30 phút để vẽ diagram rồi hết giờ ở phần quan trọng nhất: trade-off và failure.</p>
+<p>Một buổi phỏng vấn system design thường dài 45–60 phút. Đề rất rộng, kiểu "thiết kế Twitter" hay "thiết kế dịch vụ rút gọn link", và không có một đáp án đúng duy nhất. Interviewer không chấm xem sơ đồ của bạn có giống hệ thống thật không. Họ chấm cách bạn làm rõ đề, ra quyết định, nói được cái giá của mỗi quyết định và lường trước chỗ có thể hỏng.</p>
+<p>Vì vậy buổi phỏng vấn là một bài tập <span class="kw">quản lý thời gian có cấu trúc</span>. Người trượt thường không thiếu kiến thức. Họ dùng 30 phút để vẽ sơ đồ rồi hết giờ đúng ở phần quan trọng nhất: trade-off và xử lý lỗi. Bài 1.1 đã giới thiệu khung 4 bước; bài này gắn khung đó với đồng hồ.</p>
+<p>Nếu buổi phỏng vấn dài 60 phút, thường có vài phút đầu để giới thiệu và vài phút cuối để bạn đặt câu hỏi, nên phần thiết kế thực tế vẫn khoảng 40–45 phút. Khung dưới đây áp cho phần đó; thời lượng khác thì co giãn theo tỉ lệ.</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 300" role="img" aria-label="Phân bổ 45 phút phỏng vấn system design thành sáu giai đoạn với tỉ lệ thời gian">
-            <defs>
-              <marker id="m7a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
-              </marker>
-            </defs>
-            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">45 PHÚT — PHÂN BỔ VÀNG</text>
+          <svg viewBox="0 0 760 250" role="img" aria-label="Thanh thời gian 45 phút chia sáu giai đoạn theo tỉ lệ: requirements 5 phút, estimation 5 phút, high-level design 10 phút, deep dive 15 phút, scale và failure 6 phút, tóm tắt 4 phút; high-level và deep dive chiếm 25 phút">
+            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">45 PHÚT — MỘT CÁCH CHIA THỜI GIAN (độ rộng mỗi khối theo đúng số phút)</text>
 
-            <rect x="16" y="36" width="84" height="52" rx="7" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="58" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">0–5'</text>
-            <text x="58" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Requirements</text>
+            <rect x="16" y="36" width="78" height="52" rx="7" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="55" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">0–5'</text>
+            <text x="55" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Requirements</text>
 
-            <rect x="108" y="36" width="84" height="52" rx="7" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="150" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">5–10'</text>
-            <text x="150" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Estimation</text>
+            <rect x="100" y="36" width="78" height="52" rx="7" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="139" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">5–10'</text>
+            <text x="139" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Estimation</text>
 
-            <rect x="200" y="36" width="152" height="52" rx="7" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="276" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">10–20'</text>
-            <text x="276" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">High-level design</text>
+            <rect x="184" y="36" width="155" height="52" rx="7" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="261" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">10–20'</text>
+            <text x="261" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">High-level design</text>
 
-            <rect x="360" y="36" width="176" height="52" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="448" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">20–35'</text>
-            <text x="448" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Deep dive 2 thành phần</text>
+            <rect x="345" y="36" width="233" height="52" rx="7" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="461" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">20–35'</text>
+            <text x="461" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Deep dive 2 thành phần</text>
 
-            <rect x="544" y="36" width="110" height="52" rx="7" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="599" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">35–41'</text>
-            <text x="599" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Scale & failure</text>
+            <rect x="584" y="36" width="93" height="52" rx="7" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="630" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">35–41'</text>
+            <text x="630" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Scale &amp; failure</text>
 
-            <rect x="662" y="36" width="82" height="52" rx="7" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="703" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">41–45'</text>
-            <text x="703" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Wrap-up</text>
+            <rect x="683" y="36" width="61" height="52" rx="7" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="713" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#151515">41–45'</text>
+            <text x="713" y="76" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Tóm tắt</text>
 
-            <rect x="16" y="108" width="728" height="66" rx="8" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Giai đoạn 1 — Requirements (5') — đừng bỏ qua</text>
-            <text x="34" y="148" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Functional: 3–5 tính năng chính (chốt với interviewer). Non-functional: DAU, QPS read/write, latency, availability, consistency.</text>
-            <text x="34" y="164" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">Sai lầm: nhảy vào vẽ ngay. Mất 10 phút sau phải làm lại vì hiểu sai đề.</text>
+            <path d="M16,98 L16,106 L178,106 L178,98" fill="none" stroke="#505a68" stroke-width="1.5"/>
+            <text x="97" y="122" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">10' · hiểu đề</text>
+            <text x="97" y="135" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">chốt phạm vi và quy mô</text>
 
-            <rect x="16" y="182" width="728" height="48" rx="8" fill="#f8fafc" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="204" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Giai đoạn 2 — Estimation (5')</text>
-            <text x="34" y="222" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">QPS, storage/năm, bandwidth, cache size. Viết ra giấy. Chỉ cần 2–3 chữ số có nghĩa: 1.160 QPS, 36,5 TB.</text>
+            <path d="M184,98 L184,106 L578,106 L578,98" fill="none" stroke="#151515" stroke-width="2"/>
+            <text x="381" y="122" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">25' · thiết kế và đi sâu</text>
+            <text x="381" y="135" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">hơn nửa thời gian, phần được chấm nhiều nhất</text>
 
-            <rect x="16" y="238" width="728" height="46" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="258" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Nguyên tắc xuyên suốt</text>
-            <text x="34" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Nói to suy nghĩ. Mỗi lựa chọn kèm trade-off. Chủ động nêu bottleneck trước khi bị hỏi. Không im lặng quá 30 giây.</text>
+            <path d="M584,98 L584,106 L744,106 L744,98" fill="none" stroke="#505a68" stroke-width="1.5"/>
+            <text x="664" y="122" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">10' · kiểm tra lại</text>
+            <text x="664" y="135" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">chỗ nào vỡ, chốt lại thiết kế</text>
+
+            <rect x="16" y="152" width="728" height="84" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Nguyên tắc xuyên suốt cả 45 phút</text>
+            <text x="34" y="192" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">• Nói to suy nghĩ: interviewer chấm cách bạn suy luận, không chỉ kết quả cuối.</text>
+            <text x="34" y="207" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">• Mỗi lựa chọn đi kèm một trade-off: được gì, mất gì.</text>
+            <text x="394" y="192" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">• Tự nêu điểm nghẽn (bottleneck) trước khi bị hỏi.</text>
+            <text x="394" y="207" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">• Đang bí thì nói ra hướng mình đang cân nhắc;</text>
+            <text x="404" y="221" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">đừng im lặng quá 30 giây.</text>
           </svg>
-          <div class="diagram-cap">Hình 7.1 — Phân bổ thời gian: dành 25/45 phút cho high-level và deep dive, không phải cho requirement</div>
+          <div class="diagram-cap">Hình 7.1 — 25 trong 45 phút dành cho high-level design và deep dive; requirements và estimation chỉ chiếm 10 phút</div>
         </div>
 
-        <h3>Kịch bản cụ thể 5 phút đầu</h3>
+        <h3>Mỗi giai đoạn làm gì</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Giai đoạn</th><th>Làm gì</th><th>Hết giai đoạn phải có</th></tr></thead>
+            <tbody>
+              <tr><td>1. Requirements (5')</td><td>Hỏi rõ đề: tính năng nào nằm trong phạm vi (<em>functional</em>), và yêu cầu về quy mô, độ trễ, độ sẵn sàng, tính nhất quán (<em>non-functional</em>, bài 1.2)</td><td>3–5 tính năng đã chốt và vài con số mục tiêu, ghi lên bảng</td></tr>
+              <tr><td>2. Estimation (5')</td><td>Tính nhẩm số request mỗi giây (QPS) cho đọc và ghi, dung lượng lưu trữ, băng thông (bài 1.3)</td><td>3–4 con số đã làm tròn, kèm kết luận "con số này buộc thiết kế phải có gì"</td></tr>
+              <tr><td>3. High-level design (10')</td><td>Vẽ luồng chính từ client tới nơi lưu dữ liệu, liệt kê vài API chính, phác mô hình dữ liệu</td><td>6–8 khối; mỗi tính năng đã chốt đều đi được trọn luồng trên sơ đồ</td></tr>
+              <tr><td>4. Deep dive (15')</td><td>Chọn 2 thành phần khó nhất, hoặc theo gợi ý của interviewer, và đi sâu (bài 7.4)</td><td>Thiết kế chi tiết của 2 phần đó, mỗi phần có ít nhất một trade-off đã nói rõ</td></tr>
+              <tr><td>5. Scale &amp; failure (6')</td><td>Tải tăng 10 lần thì chỗ nào vỡ trước; một thành phần chết thì chuyện gì xảy ra</td><td>Danh sách điểm nghẽn và cách xử lý từng điểm</td></tr>
+              <tr><td>6. Tóm tắt (4')</td><td>Nhắc lại thiết kế trong vài câu, nêu việc sẽ làm tiếp nếu có thêm thời gian (bài 7.5)</td><td>3–4 câu tóm tắt và 1–2 hướng cải tiến</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Kịch bản mẫu cho 10 phút đầu</h3>
+        <p>Đoạn dưới đây cho thấy giọng điệu cần có: bạn chủ động dẫn dắt, nói rõ từng giả định, tính nhanh rồi rút ra kết luận cho thiết kế, và cuối cùng hỏi lại interviewer.</p>
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">SCRIPT</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">// Bạn nói, không phải interviewer hỏi</span>&#10;&#10;<span class="c-str">"Trước khi thiết kế, tôi muốn chốt phạm vi. Tôi hiểu đề là X — đúng không?</span>&#10;<span class="c-str"> Tôi sẽ tập trung vào 3 tính năng: (1)…, (2)…, (3)…</span>&#10;<span class="c-str"> Và tôi chủ động bỏ ra ngoài phạm vi: thanh toán, moderation — giả định đã có."</span>&#10;&#10;<span class="c-str">"Về quy mô, tôi giả định: 100 triệu DAU, mỗi user đọc 10 lần/ngày</span>&#10;<span class="c-str"> → 1 tỷ read/ngày → ~11.600 QPS read. Write ít hơn 10 lần</span>&#10;<span class="c-str"> → ~1.160 QPS. Dung lượng 10 năm khoảng 36 TB.</span>&#10;<span class="c-str"> Con số này ảnh hưởng thế nào? Với 11k QPS tôi cần cache và</span>&#10;<span class="c-str"> read replica, nhưng chưa cần shard. Anh/chị muốn tôi đi tiếp</span>&#10;<span class="c-str"> theo hướng này không?"</span>&#10;&#10;<span class="c-com">// Câu hỏi cuối rất quan trọng: tạo cơ hội interviewer điều chỉnh</span>&#10;<span class="c-com">// và thể hiện bạn làm việc hợp tác, không độc diễn</span></code></pre>
+          <pre><code><span class="c-com">// Bạn chủ động nói, không đợi interviewer hỏi</span>&#10;&#10;<span class="c-str">"Trước khi thiết kế, tôi muốn chốt phạm vi. Tôi hiểu đề là X, đúng không?</span>&#10;<span class="c-str"> Tôi sẽ tập trung vào 3 tính năng: (1)…, (2)…, (3)…</span>&#10;<span class="c-str"> Tôi xin để ngoài phạm vi phần thanh toán và kiểm duyệt nội dung,</span>&#10;<span class="c-str"> giả định đã có hệ thống khác lo."</span>&#10;&#10;<span class="c-str">"Về quy mô, tôi giả định 100 triệu người dùng hoạt động mỗi ngày (DAU),</span>&#10;<span class="c-str"> mỗi người đọc 10 lần/ngày → 1 tỷ lượt đọc/ngày.</span>&#10;<span class="c-str"> Chia cho 86.400 giây ≈ 11.600 QPS đọc; giờ cao điểm có thể gấp 2–3 lần.</span>&#10;<span class="c-str"> Ghi ít hơn đọc 10 lần → khoảng 1.160 QPS ghi, tức 100 triệu bản ghi/ngày.</span>&#10;<span class="c-str"> Mỗi bản ghi khoảng 100 byte → 10 GB/ngày → 10 năm khoảng 36 TB."</span>&#10;&#10;<span class="c-str">"Các con số này nói gì? 11.600 QPS đọc thì tôi cần cache và read replica.</span>&#10;<span class="c-str"> 1.160 QPS ghi thì một DB chính vẫn chịu được, nhưng 36 TB sau 10 năm</span>&#10;<span class="c-str"> là quá nhiều cho một máy, nên tôi sẽ chọn sẵn khoá chia shard.</span>&#10;<span class="c-str"> Anh/chị có muốn tôi đi tiếp theo hướng này không?"</span>&#10;&#10;<span class="c-com">// Câu hỏi cuối rất quan trọng: cho interviewer cơ hội chỉnh hướng,</span>&#10;<span class="c-com">// và cho thấy bạn làm việc cùng họ chứ không độc diễn</span></code></pre>
         </div>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Ba sai lầm thời gian chết người</div>
-            <p><strong>1. Dành 15 phút cho requirements.</strong> Bạn đang hỏi những câu mà interviewer nghĩ là hiển nhiên. Chốt nhanh, ghi ra 5 dòng, đi tiếp. <strong>2. Vẽ quá chi tiết ở high-level.</strong> Đừng vẽ 20 box với label đầy đủ — vẽ 6–8 box, nói rõ luồng, rồi để dành thời gian cho deep dive. Bạn không được điểm vì diagram đẹp. <strong>3. Không dành thời gian cho failure mode.</strong> Đây là phần phân biệt senior với middle. Nếu hết giờ trước khi nói "điều gì xảy ra khi X chết", bạn mất điểm lớn.</p>
+            <div class="callout-title">Ba sai lầm về thời gian hay gặp nhất</div>
+            <p><strong>1. Dành 15 phút cho requirements.</strong> Bạn đang hỏi những điều interviewer coi là hiển nhiên. Chốt nhanh, ghi ra năm dòng, đi tiếp. <strong>2. Vẽ quá chi tiết ở high-level.</strong> Đừng vẽ 20 khối ghi chú đầy đủ. Vẽ 6–8 khối, nói rõ luồng đi, rồi để dành thời gian cho deep dive; bạn không được thêm điểm vì sơ đồ đẹp. <strong>3. Không còn thời gian cho failure.</strong> Đây thường là phần phân biệt ứng viên senior với mid-level. Nếu hết giờ trước khi kịp nói "điều gì xảy ra khi X chết", bạn mất điểm lớn.</p>
           </div>
         </div>
 
-        <h3>Cấu trúc câu trả lời cho mỗi thành phần</h3>
+        <h3>Khung năm bước cho mỗi thành phần</h3>
+        <p>Mỗi khi trình bày một thành phần, dù là load balancer, queue, search, DB hay CDN, hãy đi theo năm bước dưới đây. Ví dụ ở cột cuối là thêm cache trước database (bài 2.3).</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Bước</th><th>Nói gì</th><th>Ví dụ (cache)</th></tr></thead>
             <tbody>
-              <tr><td>1. Mục đích</td><td>Nó giải quyết vấn đề gì</td><td>"Giảm tải DB vì 95% request là read lặp lại."</td></tr>
-              <tr><td>2. Lựa chọn</td><td>2–3 phương án</td><td>"Cache-aside, write-through, hoặc write-behind."</td></tr>
-              <tr><td>3. Chọn & lý do</td><td>Chọn một, nói tại sao</td><td>"Cache-aside vì workload đọc nhiều, chấp nhận stale 60s."</td></tr>
-              <tr><td>4. Chi tiết</td><td>Số liệu, key design, TTL</td><td>"Redis 64GB, key = user:&#123;id&#125;, TTL 300s ± 10% jitter."</td></tr>
-              <tr><td>5. Rủi ro</td><td>Điều gì có thể sai</td><td>"Cache stampede khi key hot hết hạn → single-flight lock."</td></tr>
+              <tr><td>1. Mục đích</td><td>Nó giải quyết vấn đề gì</td><td>"Giảm tải cho DB, vì phần lớn request là đọc lặp lại cùng một dữ liệu."</td></tr>
+              <tr><td>2. Các lựa chọn</td><td>Nêu 2–3 phương án</td><td>"Cache-aside, write-through hoặc write-behind."</td></tr>
+              <tr><td>3. Chọn và lý do</td><td>Chọn một, nói vì sao</td><td>"Cache-aside, vì đọc nhiều hơn ghi rất nhiều và tôi chấp nhận dữ liệu cũ tối đa 5 phút."</td></tr>
+              <tr><td>4. Chi tiết</td><td>Key, TTL, con số cụ thể</td><td>"Redis, key = <code>user:&#123;id&#125;</code>, TTL 300 giây cộng ngẫu nhiên ±10% để các key không hết hạn cùng lúc."</td></tr>
+              <tr><td>5. Rủi ro</td><td>Điều gì có thể sai, xử lý thế nào</td><td>"Một key rất nóng hết hạn thì hàng nghìn request cùng đánh xuống DB (cache stampede). Tôi chỉ cho một request nạp lại, các request khác chờ kết quả (single-flight)."</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Năm bước này áp dụng được cho <em>mọi</em> thành phần: LB, queue, search, DB, CDN. Tập nói theo cấu trúc này đến khi thành phản xạ.</p>
+        <p>Năm bước này dùng được cho <em>mọi</em> thành phần. Hãy tập nói theo đúng thứ tự này cho tới khi thành phản xạ: nó giúp bạn không bỏ sót trade-off và rủi ro, hai thứ được chấm điểm cao nhất (bài 7.3).</p>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Interviewer chấm cách bạn suy luận và ra quyết định, không chấm sơ đồ đẹp.</li>
+              <li>Chia 45 phút: 10' hiểu đề và ước lượng, 25' high-level và deep dive, 10' failure và tóm tắt.</li>
+              <li>Mỗi con số ước lượng phải đi kèm kết luận cho thiết kế ("11.600 QPS đọc → cần cache").</li>
+              <li>Trình bày mỗi thành phần theo năm bước: mục đích, lựa chọn, chọn và lý do, chi tiết, rủi ro.</li>
+              <li>Nói to suy nghĩ, chủ động nêu điểm nghẽn, và chừa thời gian cho failure.</li>
+            </ul>
+          </div>
+        </div>

@@ -1,27 +1,33 @@
 ---
-title: "Requirements & estimation — phần quyết định một nửa điểm"
-description: "Nhiều ứng viên nghĩ đây là phần \"khởi động\" không quan trọng. Sai. Đây là nơi interviewer đánh giá bạn có tư duy kỹ sư hay chỉ thuộc lòng template."
+title: "Requirements & estimation — nền móng cho mọi quyết định sau"
+description: "Nhiều ứng viên coi 10 phút đầu chỉ là khởi động. Thật ra đây là lúc interviewer thấy bạn biết đặt câu hỏi và dùng con số để ra quyết định, hay chỉ thuộc lòng một sơ đồ mẫu."
 module: 7
 order: 2
 num: "7.2"
 sectionId: "requirements"
 ---
-<p>Nhiều ứng viên nghĩ đây là phần "khởi động" không quan trọng. Sai. Đây là nơi interviewer đánh giá bạn có <span class="kw">tư duy kỹ sư</span> hay chỉ thuộc lòng template.</p>
+<p>Nhiều ứng viên coi 10 phút đầu chỉ là khởi động. Thật ra đây là lúc interviewer thấy bạn có <span class="kw">tư duy kỹ sư</span> hay chỉ thuộc lòng một sơ đồ mẫu. Hai câu "thiết kế hệ thống chat" có thể dẫn tới hai kiến trúc khác hẳn nhau, tuỳ chat 1-1 hay nhóm 10.000 người, cần lưu lịch sử 1 tuần hay mãi mãi. Hỏi đúng câu thì phần sau đi đúng hướng; bỏ qua thì 20 phút sau có thể phải vẽ lại.</p>
+<p>Yêu cầu chia làm hai loại (bài 1.2):</p>
+        <ul class="list-bullet">
+          <li><strong>Functional requirements</strong> (yêu cầu chức năng): hệ thống <em>làm gì</em>. Ví dụ: người dùng đăng bài, xem feed, theo dõi người khác.</li>
+          <li><strong>Non-functional requirements</strong> (yêu cầu phi chức năng): hệ thống phải <em>tốt đến mức nào</em>. Ví dụ: bao nhiêu người dùng, độ trễ tối đa, được phép ngừng bao lâu mỗi tháng, dữ liệu có được phép cũ vài giây không.</li>
+        </ul>
+<p>Loại thứ hai mới là thứ quyết định kiến trúc. Hai hệ thống cùng tính năng nhưng một cái phục vụ 1.000 người, một cái phục vụ 100 triệu người, sẽ trông hoàn toàn khác nhau.</p>
 
-        <h3>Bộ câu hỏi làm rõ — chọn 5–7, đừng hỏi hết</h3>
+        <h3>Bộ câu hỏi làm rõ: chọn 5–7 câu, đừng hỏi hết</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Nhóm</th><th>Câu hỏi</th><th>Tại sao quan trọng</th></tr></thead>
+            <thead><tr><th>Nhóm</th><th>Câu hỏi</th><th>Vì sao quan trọng</th></tr></thead>
             <tbody>
-              <tr><td rowspan="3"><strong>Chức năng</strong></td><td>"Ai là người dùng chính? Có loại user đặc biệt (admin, creator)?"</td><td>Creator/celebrity thay đổi toàn bộ thiết kế fan-out</td></tr>
-              <tr><td>"3 tính năng nào quan trọng nhất? Tôi sẽ bỏ phần còn lại."</td><td>Kiểm soát phạm vi — không bao giờ làm hết trong 45 phút</td></tr>
-              <tr><td>"Có cần realtime không, hay eventual (trễ vài giây) được?"</td><td>Quyết định WebSocket vs polling, đồng bộ vs async</td></tr>
-              <tr><td rowspan="3"><strong>Quy mô</strong></td><td>"Bao nhiêu DAU? Tỉ lệ read/write?"</td><td>Quyết định cache, replica, shard</td></tr>
-              <tr><td>"Dữ liệu giữ bao lâu? Có cần xoá theo yêu cầu user không?"</td><td>Ảnh hưởng storage, partition, GDPR</td></tr>
-              <tr><td>"Peak traffic gấp mấy lần trung bình?"</td><td>Capacity planning — thường 2–3×, sự kiện có thể 10×</td></tr>
-              <tr><td rowspan="3"><strong>Chất lượng</strong></td><td>"Latency mục tiêu là bao nhiêu? p99 hay trung bình?"</td><td>p99 &lt; 100ms khác hoàn toàn p50 &lt; 100ms</td></tr>
-              <tr><td>"Availability cần bao nhiêu số 9?"</td><td>99,9% (43 phút/tháng) vs 99,99% (4 phút) khác nhau 10× chi phí</td></tr>
-              <tr><td>"Có cần nhất quán mạnh ở đâu không?"</td><td>Thanh toán vs feed — quyết định CAP per entity</td></tr>
+              <tr><td rowspan="3"><strong>Chức năng</strong></td><td>"Ai là người dùng chính? Có loại người dùng đặc biệt không (admin, người nổi tiếng)?"</td><td>Ví dụ với news feed, người có hàng chục triệu follower làm thay đổi cả cách phát bài (bài 5.4)</td></tr>
+              <tr><td>"3 tính năng nào quan trọng nhất? Phần còn lại tôi xin để ngoài phạm vi."</td><td>Kiểm soát phạm vi: không ai làm hết mọi thứ trong 45 phút</td></tr>
+              <tr><td>"Cần thời gian thực, hay trễ vài giây cũng được?"</td><td>Quyết định dùng WebSocket hay polling, xử lý đồng bộ hay qua queue</td></tr>
+              <tr><td rowspan="3"><strong>Quy mô</strong></td><td>"Bao nhiêu người dùng hoạt động mỗi ngày (DAU)? Đọc nhiều hơn ghi bao nhiêu lần?"</td><td>Quyết định có cần cache, read replica, shard hay không</td></tr>
+              <tr><td>"Dữ liệu giữ bao lâu? Người dùng có quyền yêu cầu xoá không?"</td><td>Ảnh hưởng dung lượng, cách chia partition, tuân thủ luật bảo vệ dữ liệu cá nhân</td></tr>
+              <tr><td>"Lúc cao điểm, traffic gấp mấy lần trung bình?"</td><td>Hệ thống phải chịu được đỉnh, không chỉ trung bình; thường gấp 2–3 lần, ngày sale hay sự kiện lớn có thể gấp 10 lần</td></tr>
+              <tr><td rowspan="3"><strong>Chất lượng</strong></td><td>"Độ trễ mục tiêu là bao nhiêu? Tính theo p99 hay trung bình?"</td><td>p99 &lt; 100 ms nghĩa là 99% request nhanh hơn 100 ms, khó hơn nhiều so với p50 (trung vị) &lt; 100 ms (bài 1.5)</td></tr>
+              <tr><td>"Cần availability bao nhiêu số 9?"</td><td>99,9% cho phép ngừng khoảng 43 phút/tháng, 99,99% chỉ khoảng 4,3 phút. Thêm một số 9 thường kéo theo nhiều vùng, failover tự động và chi phí cao hơn hẳn</td></tr>
+              <tr><td>"Chỗ nào bắt buộc nhất quán mạnh?"</td><td>Số dư tài khoản phải luôn đúng, còn lượt like trễ vài giây không sao: chọn mức nhất quán riêng cho từng loại dữ liệu (bài 0.7)</td></tr>
             </tbody>
           </table>
         </div>
@@ -29,39 +35,54 @@ sectionId: "requirements"
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Bốn câu hỏi "ăn điểm" ít người hỏi</div>
-            <p><strong>1.</strong> "Hệ thống này là greenfield hay đang chạy và cần migration?" — nếu là hệ thống có sẵn, câu trả lời hoàn toàn khác (không thể chọn DB mới dễ dàng). <strong>2.</strong> "Có yêu cầu multi-region/compliance (dữ liệu phải ở Việt Nam) không?" — thể hiện bạn nghĩ đến ràng buộc thật. <strong>3.</strong> "Thành công của hệ thống này đo bằng gì — DAU, doanh thu, hay độ trễ?" — cho thấy bạn hiểu business context. <strong>4.</strong> "Ngân sách hạ tầng có ràng buộc không?" — hầu hết ứng viên không bao giờ hỏi, nhưng đó là ràng buộc thật của mọi hệ thống.</p>
+            <div class="callout-title">Bốn câu hỏi ít người hỏi nhưng được đánh giá cao</div>
+            <p><strong>1.</strong> "Hệ thống làm mới từ đầu, hay đã đang chạy và cần chuyển đổi?" Nếu đã có hệ thống cũ, bạn không thể tuỳ ý đổi DB, và kế hoạch chuyển đổi trở thành một phần của bài. <strong>2.</strong> "Có yêu cầu nhiều region hay về nơi lưu dữ liệu không, ví dụ dữ liệu người dùng Việt Nam phải nằm trong nước?" Câu này cho thấy bạn nghĩ tới ràng buộc thật. <strong>3.</strong> "Thành công của hệ thống được đo bằng gì: số người dùng, doanh thu hay độ trễ?" Câu này cho thấy bạn hiểu bối cảnh kinh doanh. <strong>4.</strong> "Ngân sách hạ tầng có giới hạn không?" Hầu như không ai hỏi, nhưng mọi hệ thống thật đều có giới hạn này (bài 6.6).</p>
           </div>
         </div>
 
-        <h3>Estimation — công thức và số phải thuộc</h3>
+        <h3>Estimation: công thức và các số cần thuộc</h3>
+        <p>Estimation (ước lượng nhanh, còn gọi là <em>back-of-envelope</em>, bài 1.3) là tính nhẩm vài con số để biết hệ thống lớn cỡ nào. Mục tiêu không phải con số chính xác mà là đúng <span class="kw">bậc độ lớn</span>: 1.000 hay 100.000 request mỗi giây.</p>
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
             <div class="callout-title">Bộ số cần nhớ</div>
-            <p><strong>1 ngày</strong> = 86.400s ≈ 10⁵. <strong>1 tháng</strong> ≈ 2,6×10⁶s. <strong>1 năm</strong> ≈ 3,15×10⁷s. <strong>1 triệu request/ngày</strong> ≈ 12 QPS. <strong>1 tỷ/ngày</strong> ≈ 11.600 QPS. <strong>1 KB</strong> × 1 tỷ = 1 TB. <strong>1 byte</strong> × 1 tỷ/ngày × 1 năm = 365 GB. Latency: RAM 100ns, SSD 100µs, disk seek 10ms, cùng DC 0,5ms, cross-AZ 1ms, cross-region 50–150ms, cross-continent 150–300ms.</p>
+            <p><strong>Thời gian:</strong> 1 ngày = 86.400 giây ≈ 10⁵. 1 tháng ≈ 2,6 × 10⁶ giây. 1 năm ≈ 3,15 × 10⁷ giây. <strong>Đổi sang QPS:</strong> 1 triệu request/ngày ≈ 12 QPS; 1 tỷ request/ngày ≈ 11.600 QPS. <strong>Dung lượng:</strong> 1 KB × 1 tỷ = 1 TB; mỗi ngày ghi 1 tỷ bản ghi 1 byte thì một năm là 365 GB. <strong>Độ trễ (gần đúng):</strong> đọc RAM ~100 ns, đọc ngẫu nhiên SSD ~100 µs, một lần seek ổ đĩa quay ~10 ms; khứ hồi trong cùng datacenter ~0,5 ms, giữa hai AZ ~1 ms, giữa hai region cùng châu lục 30–100 ms, xuyên lục địa 150–300 ms.</p>
           </div>
         </div>
 
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">ESTIMATION</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">// Template 6 dòng, dùng cho mọi bài</span>&#10;&#10;<span class="c-com">1. QPS write</span>  = writes_per_day / 86_400&#10;<span class="c-com">2. QPS read</span>   = QPS_write * read_write_ratio&#10;<span class="c-com">3. Peak QPS</span>   = QPS * 2..3&#10;<span class="c-com">4. Storage/y</span>  = writes_per_day * 365 * bytes_per_record&#10;<span class="c-com">5. Bandwidth</span>  = QPS * avg_response_bytes&#10;<span class="c-com">6. Cache size</span> = hot_data_ratio * total_storage * 1.2&#10;&#10;<span class="c-com">// Ví dụ: news feed, 150M DAU, 500M tweet/ngày, 200 byte/tweet</span>&#10;<span class="c-num">1</span>. write = 500M / 86.400          ≈ <span class="c-num">5.800</span> QPS&#10;<span class="c-num">2</span>. read  = 150M * <span class="c-num">10</span> / 86.400      ≈ <span class="c-num">17.400</span> QPS  (10 lần mở app/ngày)&#10;<span class="c-num">3</span>. peak  = <span class="c-num">17.400</span> * <span class="c-num">3</span>             ≈ <span class="c-num">52.000</span> QPS&#10;<span class="c-num">4</span>. store = 500M * <span class="c-num">365</span> * <span class="c-num">200</span>B     ≈ <span class="c-num">36</span> TB/năm (text only)&#10;<span class="c-num">5</span>. bw    = <span class="c-num">52.000</span> * <span class="c-num">20</span>KB           ≈ <span class="c-num">1</span> GB/s  → cần CDN/many nodes&#10;<span class="c-num">6</span>. cache = <span class="c-num">10</span>% * <span class="c-num">36</span>TB * <span class="c-num">1</span>.<span class="c-num">2</span>       ≈ <span class="c-num">4</span>.<span class="c-num">3</span> TB  → cluster Redis ~<span class="c-num">10</span> node</code></pre>
+          <pre><code><span class="c-com">// Khung 6 dòng, dùng cho mọi bài</span>&#10;&#10;<span class="c-com">1. QPS ghi</span>     = số lượt ghi mỗi ngày / 86.400&#10;<span class="c-com">2. QPS đọc</span>     = DAU × số lần đọc mỗi người mỗi ngày / 86.400&#10;<span class="c-com">3. QPS đỉnh</span>    = QPS trung bình × 2..3&#10;<span class="c-com">4. Lưu trữ/năm</span> = số lượt ghi mỗi ngày × 365 × byte mỗi bản ghi&#10;<span class="c-com">5. Băng thông</span>  = QPS × kích thước trung bình mỗi response&#10;<span class="c-com">6. Cache</span>       = dữ liệu nóng × 1,5 (phần dư cho overhead của Redis)&#10;&#10;<span class="c-com">// Ví dụ: news feed, 150M DAU, 500M bài đăng/ngày, 200 byte/bài (chỉ phần chữ)</span>&#10;<span class="c-num">1</span>. ghi   = 500M / 86.400               ≈ <span class="c-num">5.800</span> QPS&#10;<span class="c-num">2</span>. đọc   = 150M × <span class="c-num">10</span> / 86.400          ≈ <span class="c-num">17.400</span> QPS  (mỗi người mở feed 10 lần/ngày)&#10;<span class="c-num">3</span>. đỉnh  = <span class="c-num">17.400</span> × <span class="c-num">3</span>                  ≈ <span class="c-num">52.000</span> QPS&#10;<span class="c-num">4</span>. lưu   = 500M × <span class="c-num">365</span> × <span class="c-num">200</span> B          ≈ <span class="c-num">36</span> TB/năm&#10;<span class="c-num">5</span>. bw    = <span class="c-num">52.000</span> × <span class="c-num">20</span> KB               ≈ <span class="c-num">1</span> GB/s     (mỗi trang feed ~20 KB JSON)&#10;<span class="c-num">6</span>. cache = 500M × <span class="c-num">3</span> ngày × <span class="c-num">200</span> B × <span class="c-num">1,5</span> ≈ <span class="c-num">450</span> GB    (chỉ giữ bài 3 ngày gần nhất)</code></pre>
         </div>
 
-        <h3>Dùng con số để dẫn đến quyết định kiến trúc</h3>
-        <p>Con số không phải để khoe tính toán — nó phải <strong>thay đổi thiết kế</strong>. Ví dụ cụ thể:</p>
+        <h3>Dùng con số để dẫn tới quyết định kiến trúc</h3>
+        <p>Con số không phải để khoe khả năng tính nhẩm. Mỗi con số phải <strong>dẫn tới một quyết định thiết kế</strong>. Với ví dụ news feed ở trên:</p>
         <ul class="list-bullet">
-          <li>"11.600 QPS read" → một Postgres chịu được ~5.000 QPS đơn giản → <strong>cần cache + read replica</strong>.</li>
-          <li>"36 TB/năm" → một máy chịu được → <strong>chưa cần shard</strong>, nhưng cần partition theo tháng cho dễ xoá.</li>
-          <li>"1 GB/s bandwidth" → một NIC 10 Gbps đủ về lý thuyết nhưng không đủ dư địa → <strong>cần CDN</strong>.</li>
-          <li>"4,3 TB cache" → quá lớn cho một Redis → <strong>cache chọn lọc</strong> (10% hot nhất, không phải 100%).</li>
-          <li>"1,16 triệu write/s nếu fan-out 200 follower" → <strong>không khả thi</strong> → phải hybrid fan-out.</li>
+          <li>"52.000 QPS đọc lúc cao điểm" → vượt xa sức một DB → <strong>cache trước DB và thêm read replica</strong>.</li>
+          <li>"36 TB mỗi năm" → vài năm là vượt sức một máy → <strong>shard theo user_id</strong>, bài cũ chuyển sang nơi lưu trữ rẻ hơn.</li>
+          <li>"1 GB/s" tức khoảng 8 Gbps, gần kín card mạng 10 Gbps của một máy → <strong>nhiều server API sau load balancer</strong>. Ảnh và video đi qua CDN, không tính vào đây.</li>
+          <li>"450 GB cache" → không vừa một máy Redis → <strong>Redis cluster khoảng 8–10 node 64 GB</strong>. Nếu định cache toàn bộ 36 TB thì không khả thi, nên chỉ cache dữ liệu nóng.</li>
+          <li>"Mỗi bài phát tới 200 follower" → 5.800 × 200 ≈ <strong>1,16 triệu lượt ghi vào feed mỗi giây</strong>. Làm được nhưng rất tốn, và một người nổi tiếng 100 triệu follower đăng một bài là 100 triệu lượt ghi → cần <strong>fan-out kết hợp</strong> (bài 5.4).</li>
         </ul>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Đừng tính chính xác đến từng đồng</div>
-            <p>Interviewer không cần bạn ra 1.157,41 QPS. Họ cần thấy bạn biết <em>bậc độ lớn</em>. Làm tròn 86.400 thành 10⁵ và nói "khoảng 1.200 QPS" tốt hơn nhiều so với bấm máy tính 3 phút. Sai số 20% không ảnh hưởng kết luận; sai bậc độ lớn (nhầm 1.000 QPS với 1 triệu QPS) thì ảnh hưởng hoàn toàn. Và nếu bạn tính sai, hãy nói "khoảng" — thể hiện bạn biết đó là ước lượng, không phải khẳng định.</p>
+            <div class="callout-title">Đừng tính chính xác tới từng chữ số</div>
+            <p>Interviewer không cần bạn ra 1.157,41 QPS. Họ cần thấy bạn nắm được <em>bậc độ lớn</em>. Làm tròn 86.400 thành 10⁵ thì 100 triệu lượt ghi mỗi ngày ra khoảng 1.000 QPS. Con số đó lệch khoảng 15% so với kết quả đúng nhưng vẫn cùng bậc, nên kết luận thiết kế không đổi, và nó tốt hơn nhiều so với bấm máy tính mất 3 phút. Sai 20% không làm đổi kết luận; nhầm 1.000 QPS thành 1 triệu QPS thì đổi hoàn toàn. Luôn nói "khoảng" để cho thấy bạn biết đó là ước lượng.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Functional là hệ thống làm gì; non-functional là tốt đến mức nào, và chính non-functional quyết định kiến trúc.</li>
+              <li>Chọn 5–7 câu hỏi về chức năng, quy mô, chất lượng; chốt nhanh và ghi lên bảng.</li>
+              <li>Thuộc các số gốc: 1 ngày ≈ 10⁵ giây, 1 tỷ request/ngày ≈ 11.600 QPS, 1 KB × 1 tỷ = 1 TB.</li>
+              <li>Ước lượng theo khung 6 dòng: QPS ghi, QPS đọc, QPS đỉnh, lưu trữ, băng thông, cache.</li>
+              <li>Mỗi con số phải dẫn tới một quyết định thiết kế; chỉ cần đúng bậc độ lớn.</li>
+            </ul>
           </div>
         </div>

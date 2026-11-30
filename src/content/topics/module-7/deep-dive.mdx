@@ -1,63 +1,62 @@
 ---
 title: "Deep dive — đi sâu 2 thành phần mà không lạc"
-description: "Sau high-level, interviewer sẽ chọn 1–2 chỗ để hỏi sâu. Đây là lúc phân biệt người biết tên công nghệ với người đã vận hành thật."
+description: "Sau phần high-level, interviewer sẽ chọn 1–2 chỗ để hỏi sâu. Đây là lúc phân biệt người biết tên công nghệ với người đã vận hành thật. Bài này cho cách chọn chỗ đi sâu, năm lớp của một deep dive tốt và cách xử lý các câu hỏi khó."
 module: 7
 order: 4
 num: "7.4"
 sectionId: "deep-dive"
 ---
-<p>Sau high-level, interviewer sẽ chọn 1–2 chỗ để hỏi sâu. Đây là lúc phân biệt người <span class="kw">biết tên công nghệ</span> với người <span class="kw-y">đã vận hành thật</span>. Bạn cần đi từ data model → con số → failure mode, không chỉ nói "dùng Redis".</p>
+<p>Phần high-level chỉ là những chiếc hộp nối với nhau. Sau đó, interviewer sẽ chọn 1–2 chỗ để hỏi sâu: "phần cache này cụ thể thế nào?", "nếu DB chính chết thì sao?". Đây là lúc phân biệt người <span class="kw">biết tên công nghệ</span> với người <span class="kw-y">đã vận hành thật</span>. Nói "tôi dùng Redis" là chưa đủ. Bạn cần đi từ mô hình dữ liệu, sang con số, rồi tới chuyện gì xảy ra khi nó hỏng.</p>
 
-        <h3>Chọn gì để deep dive</h3>
+        <h3>Chọn gì để đi sâu</h3>
+        <p>Nhiều khi interviewer sẽ chỉ định. Nếu họ để bạn tự chọn, hãy ưu tiên một trong ba loại sau:</p>
         <ol class="list-num">
-          <li><strong>Thành phần chịu tải lớn nhất</strong> — thường là read path hoặc write path chính. Đây là nơi có nhiều quyết định nhất.</li>
-          <li><strong>Thành phần có tính nhất quán phức tạp</strong> — ví dụ đồng bộ giữa DB và search index, hoặc chuyển tiền.</li>
-          <li><strong>Thành phần dễ hỏng nhất</strong> — nơi có SPOF tiềm ẩn hoặc phụ thuộc bên thứ ba.</li>
+          <li><strong>Thành phần chịu tải lớn nhất</strong>: thường là luồng đọc hoặc luồng ghi chính. Đây là nơi có nhiều quyết định nhất.</li>
+          <li><strong>Thành phần có bài toán nhất quán phức tạp</strong>: ví dụ giữ DB và search index khớp nhau, hoặc chuyển tiền giữa hai tài khoản.</li>
+          <li><strong>Thành phần dễ hỏng nhất</strong>: nơi có <em>SPOF</em> (single point of failure, điểm mà hỏng một chỗ là cả hệ thống ngừng) hoặc phụ thuộc vào dịch vụ bên ngoài.</li>
         </ol>
-        <p>Nếu bạn được chọn, hãy nói rõ: "Tôi muốn đi sâu vào phần X vì đó là nơi tôi thấy nhiều rủi ro nhất." Điều này thể hiện bạn có phán đoán.</p>
+        <p>Khi chọn, hãy nói lý do: "Tôi muốn đi sâu vào phần X vì đó là chỗ tôi thấy rủi ro nhất." Câu này cho thấy bạn biết phán đoán đâu là phần quan trọng.</p>
+
+        <h3>Năm lớp của một deep dive</h3>
+        <p>Bài 7.1 có khung năm bước để <em>giới thiệu</em> một thành phần. Khi được hỏi sâu, hãy đi tiếp theo năm lớp dưới đây. Hình 7.2 dùng ví dụ lớp cache của dịch vụ rút gọn link (bài 5.1): người dùng mở link ngắn, hệ thống tra ra link dài rồi chuyển hướng.</p>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 340" role="img" aria-label="Cấu trúc năm lớp của một phần deep dive từ mục đích đến failure mode và monitoring">
-            <defs>
-              <marker id="m7b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
-              </marker>
-            </defs>
-            <rect x="16" y="30" width="720" height="44" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="50" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">1. MỤC ĐÍCH — nó giải quyết vấn đề gì, nếu bỏ đi thì sao</text>
-            <text x="34" y="66" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">"Lớp này tồn tại để giảm 95% tải đọc vào DB. Bỏ đi → DB quá tải ở 11,6k QPS."</text>
+          <svg viewBox="0 0 760 340" role="img" aria-label="Năm lớp của một deep dive với ví dụ cache cho dịch vụ rút gọn link: mục đích, mô hình dữ liệu, con số, chế độ hỏng, giám sát">
+            <rect x="16" y="30" width="728" height="44" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="50" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">1. MỤC ĐÍCH: nó giải quyết vấn đề gì, bỏ đi thì sao</text>
+            <text x="34" y="66" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">"Cache đỡ phần lớn lượt mở link. Bỏ đi thì 11.600 QPS đọc, cao điểm khoảng 23.000, đổ thẳng vào DB."</text>
 
-            <rect x="16" y="84" width="720" height="44" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="104" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">2. DATA MODEL — schema, key design, index</text>
-            <text x="34" y="120" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">urls(code PK, long_url, user_id, created_at) · index: (user_id, created_at DESC)</text>
+            <rect x="16" y="84" width="728" height="44" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="104" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">2. MÔ HÌNH DỮ LIỆU: key, value, TTL, cách nạp</text>
+            <text x="34" y="120" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#505a68">key = url:&#123;code&#125; → long_url · TTL 24h ± ngẫu nhiên 10% · cache-aside: miss thì đọc DB rồi ghi vào cache</text>
 
-            <rect x="16" y="138" width="720" height="44" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="158" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">3. CON SỐ — capacity, latency, sizing</text>
-            <text x="34" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">"Redis 64GB cho 10M key hot, p99 1,2ms. Postgres 500GB, p99 8ms. Cache hit 90% → DB chỉ 1.160 QPS."</text>
+            <rect x="16" y="138" width="728" height="44" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="158" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">3. CON SỐ: dung lượng, độ trễ, tải còn lại</text>
+            <text x="34" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">"20 triệu link nóng × ~500 byte ≈ 10 GB → một Redis 32 GB có replica là đủ. Hit 90% → DB chỉ còn ~1.160 QPS đọc."</text>
 
-            <rect x="16" y="192" width="720" height="44" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="212" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">4. FAILURE MODE — điều gì xảy ra khi nó hỏng</text>
-            <text x="34" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">"Redis chết → fallback DB, sẽ quá tải. Giảm nhẹ: fail-open cho read không quan trọng + circuit breaker để không đánh sập DB."</text>
+            <rect x="16" y="192" width="728" height="44" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="212" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">4. KHI HỎNG: điều gì xảy ra và giảm nhẹ thế nào</text>
+            <text x="34" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">"Redis chết thì toàn bộ tải đổ về DB và DB sập theo. Giảm nhẹ: replica tự failover; giới hạn số request vào DB, ưu tiên redirect."</text>
 
-            <rect x="16" y="246" width="720" height="44" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">5. MONITORING — bạn biết nó đang khoẻ bằng cách nào</text>
-            <text x="34" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">"Alert khi hit ratio &lt; 85%, p99 &gt; 5ms, hoặc evicted_keys &gt; 0 — ba dấu hiệu cache sắp mất tác dụng."</text>
+            <rect x="16" y="246" width="728" height="44" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">5. GIÁM SÁT: làm sao biết nó còn khoẻ</text>
+            <text x="34" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">"Cảnh báo khi hit ratio &lt; 85%, p99 &gt; 5 ms, bộ nhớ &gt; 80%, hoặc số key bị đẩy ra (evicted) tăng vọt."</text>
 
-            <text x="16" y="316" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Lớp 4 và 5 là thứ phân biệt senior với middle — hầu hết ứng viên dừng ở lớp 3.</text>
+            <text x="16" y="316" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Nhiều ứng viên dừng ở lớp 3. Lớp 4 và 5 thường là thứ phân biệt ứng viên senior.</text>
           </svg>
-          <div class="diagram-cap">Hình 7.2 — Năm lớp của một deep dive tốt; đừng dừng ở "tôi dùng Redis"</div>
+          <div class="diagram-cap">Hình 7.2 — Năm lớp của một deep dive, ví dụ cache cho dịch vụ rút gọn link; đừng dừng ở "tôi dùng Redis"</div>
         </div>
 
-        <h3>Năm deep dive phổ biến và những gì phải nói</h3>
+        <h3>Năm chủ đề deep dive hay gặp</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Chủ đề</th><th>Điểm phải nói</th><th>Câu hỏi interviewer hay hỏi tiếp</th></tr></thead>
+            <thead><tr><th>Chủ đề</th><th>Những điểm phải nói</th><th>Câu interviewer hay hỏi tiếp</th></tr></thead>
             <tbody>
-              <tr><td><strong>Cache</strong></td><td>Key design, TTL + jitter, chiến lược (aside/through), chống stampede/penetration/avalanche, eviction policy</td><td>"Key hot hết hạn cùng lúc thì sao?" → single-flight</td></tr>
-              <tr><td><strong>Sharding</strong></td><td>Shard key + lý do, resharding, cross-shard query, hotspot</td><td>"Thêm node thì sao?" → consistent hashing / fixed partitions</td></tr>
-              <tr><td><strong>Rate limiter</strong></td><td>Thuật toán, state ở đâu, atomic, phân tán</td><td>"10 instance đếm riêng thì sao?" → Redis + Lua</td></tr>
-              <tr><td><strong>Consistency</strong></td><td>Mức nào cho entity nào, replication lag, read-your-writes</td><td>"User vừa ghi không thấy dữ liệu?" → route về leader</td></tr>
-              <tr><td><strong>Queue</strong></td><td>At-least-once, idempotency, DLQ, ordering, lag monitoring</td><td>"Consumer chết giữa chừng?" → offset + idempotent</td></tr>
+              <tr><td><strong>Cache</strong> (bài 2.3)</td><td>Thiết kế key, TTL có cộng ngẫu nhiên, chiến lược (cache-aside hay write-through), ba cái bẫy stampede / penetration / avalanche, chính sách đẩy key ra khi đầy</td><td>"Một key nóng hết hạn thì sao?" → chỉ cho một request nạp lại (single-flight)</td></tr>
+              <tr><td><strong>Sharding</strong> (bài 3.5)</td><td>Chọn shard key và lý do, cách chia lại khi thêm node, truy vấn cần nhiều shard, shard bị nóng</td><td>"Thêm node thì dữ liệu di chuyển thế nào?" → consistent hashing hoặc số partition cố định</td></tr>
+              <tr><td><strong>Rate limiter</strong> (bài 5.2)</td><td>Thuật toán, bộ đếm lưu ở đâu, cập nhật nguyên tử, chạy trên nhiều máy</td><td>"10 instance đếm riêng thì sai số thế nào?" → bộ đếm chung trong Redis, cập nhật bằng Lua script</td></tr>
+              <tr><td><strong>Nhất quán</strong> (bài 3.4)</td><td>Mức nhất quán cho từng loại dữ liệu, độ trễ nhân bản, read-your-writes</td><td>"Người dùng vừa sửa xong lại thấy dữ liệu cũ?" → đọc từ leader ngay sau khi ghi</td></tr>
+              <tr><td><strong>Queue</strong> (bài 2.5, 4.6)</td><td>Giao ít nhất một lần, idempotency, dead-letter queue, thứ tự, theo dõi độ trễ hàng đợi</td><td>"Consumer chết giữa chừng?" → chỉ commit offset sau khi xử lý xong, và consumer xử lý lặp lại không gây hại</td></tr>
             </tbody>
           </table>
         </div>
@@ -66,13 +65,27 @@ sectionId: "deep-dive"
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Mẹo: dùng con số để neo câu chuyện</div>
-            <p>Khi nói về một thành phần, luôn gắn con số: "Cache này phục vụ 90% của 11.600 QPS, tức ~10.400 QPS, với p99 1ms — nghĩa là 10.400 request mỗi giây không chạm DB." Con số làm câu trả lời có sức nặng và chứng minh bạn đã tính toán chứ không đọc thuộc. Ngược lại, nói "cache giúp giảm tải DB" mà không có số là câu trả lời của người chưa thiết kế hệ thống thật.</p>
+            <p>Khi nói về một thành phần, luôn gắn con số: "Cache này đỡ 90% của 11.600 QPS, tức khoảng 10.400 request mỗi giây không chạm tới DB, với độ trễ p99 khoảng 1 ms." Con số làm câu trả lời có trọng lượng và cho thấy bạn đã tính chứ không đọc thuộc. Còn câu "cache giúp giảm tải DB" mà không có số thì ai cũng nói được.</p>
           </div>
         </div>
 
-        <h3>Ba câu hỏi "khó" và cách xử lý</h3>
+        <h3>Ba câu hỏi khó và cách xử lý</h3>
         <ul class="list-bullet">
-          <li><strong>"Nếu tôi tăng traffic lên 10 lần thì sao?"</strong> — Đừng nói "thêm server". Đi qua từng tầng: LB (scale ngang được), app (stateless → scale), cache (shard Redis), DB (read replica cho đọc, shard cho ghi, hoặc queue để làm phẳng write). Nêu tầng nào sẽ vỡ trước: thường là DB ghi. Nói rõ ngưỡng bạn sẽ shard.</li>
-          <li><strong>"Tại sao không dùng [công nghệ khác]?"</strong> — Không phủ nhận. "Cách đó cũng hợp lý. Tôi chọn cách này vì [ràng buộc cụ thể]. Nếu [điều kiện khác] thì tôi sẽ chọn cách kia." Thể hiện bạn biết cả hai và có lý do chọn.</li>
-          <li><strong>"Chi phí thì sao?"</strong> — Hầu hết ứng viên không nghĩ đến. Nói: "Ước tính ~$X/tháng cho compute, $Y cho storage, $Z cho egress. Chi phí lớn nhất là egress/observability, nên tôi giảm bằng cache + sample traces + S3 tiering." Đây là câu trả lời gây ấn tượng mạnh.</li>
+          <li><strong>"Nếu traffic tăng 10 lần thì sao?"</strong> Đừng chỉ nói "thêm server". Đi qua từng tầng: load balancer (scale ngang được), app (không giữ trạng thái nên thêm máy là xong), cache (chia Redis thành cluster), DB (read replica cho đọc; shard, hoặc đưa ghi qua queue để san đều, cho ghi). Rồi nói tầng nào vỡ trước, thường là phần ghi vào DB, và ở ngưỡng nào bạn sẽ shard.</li>
+          <li><strong>"Sao không dùng [công nghệ khác]?"</strong> Đừng phủ nhận. "Cách đó cũng hợp lý. Tôi chọn cách này vì [ràng buộc cụ thể]. Nếu [điều kiện khác] thì tôi sẽ chọn cách kia." Như vậy bạn cho thấy mình biết cả hai và có lý do khi chọn.</li>
+          <li><strong>"Chi phí thì sao?"</strong> Hầu hết ứng viên không nghĩ tới. Hãy ước lượng thô theo từng khoản: compute, lưu trữ, băng thông ra Internet (egress), observability. Hai khoản hay gây bất ngờ là egress và log/trace; có thể giảm bằng CDN, lấy mẫu trace, chuyển dữ liệu cũ sang lớp lưu trữ rẻ hơn (bài 6.6).</li>
         </ul>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Nếu được tự chọn, đi sâu vào phần chịu tải lớn nhất, phần nhất quán khó nhất, hoặc phần dễ hỏng nhất, và nói lý do.</li>
+              <li>Năm lớp: mục đích, mô hình dữ liệu, con số, khi hỏng, giám sát.</li>
+              <li>Lớp 4 và 5 (hỏng thế nào, theo dõi ra sao) là phần nhiều người bỏ qua nhất.</li>
+              <li>Mỗi thành phần đều gắn con số cụ thể: dung lượng, QPS, tỉ lệ hit, độ trễ.</li>
+              <li>"Tăng 10 lần thì sao": đi qua từng tầng và chỉ ra tầng vỡ trước.</li>
+            </ul>
+          </div>
+        </div>

@@ -1,39 +1,43 @@
 ---
 title: "Checklist trước khi kết thúc & mock interview"
-description: "Năm phút cuối quyết định ấn tượng cuối cùng. Đừng để hết giờ giữa một câu. Hãy chủ động tổng kết và mở ra phần bạn muốn được hỏi."
+description: "Năm phút cuối để lại ấn tượng sau cùng. Bài này cho checklist tự kiểm trước khi nói \"tôi xong\", mẫu câu tổng kết 60 giây, lộ trình luyện tập 4 tuần với mock interview và những điều nên tránh ở cuối buổi."
 module: 7
 order: 5
 num: "7.5"
 sectionId: "checklist"
 ---
-<p>Năm phút cuối quyết định ấn tượng cuối cùng. Đừng để hết giờ giữa một câu. Hãy chủ động tổng kết và mở ra phần bạn muốn được hỏi.</p>
+<p>Năm phút cuối để lại ấn tượng sau cùng. Đừng để hết giờ khi đang nói dở một câu. Hãy chủ động tổng kết, nói rõ điểm yếu bạn đã thấy, và mở ra phần bạn muốn được hỏi thêm. Muốn làm được như vậy một cách tự nhiên thì phải luyện trước, và cách luyện hiệu quả nhất là <span class="kw">mock interview</span>: phỏng vấn thử với một người đóng vai interviewer.</p>
 
         <h3>Checklist tự kiểm trước khi nói "tôi xong"</h3>
+        <p>Khoảng phút 40, hãy lướt nhanh trong đầu danh sách dưới đây. Mục nào chưa có thì dùng mấy phút còn lại để nói bổ sung.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>✓</th><th>Điều phải có</th><th>Nếu thiếu thì sao</th></tr></thead>
+            <thead><tr><th>#</th><th>Điều phải có</th><th>Nếu thiếu, interviewer sẽ thấy gì</th></tr></thead>
             <tbody>
-              <tr><td>☐</td><td>Đã nêu con số ước lượng (QPS, storage, bandwidth)</td><td>Mất điểm "tư duy kỹ sư" — trông như đọc template</td></tr>
-              <tr><td>☐</td><td>Đã vẽ luồng chính end-to-end</td><td>Không ai biết hệ thống hoạt động thế nào</td></tr>
-              <tr><td>☐</td><td>Đã nêu data model cho 2–3 entity chính</td><td>Thiết kế treo lơ lửng, không kiểm chứng được</td></tr>
-              <tr><td>☐</td><td>Đã nói bottleneck + cách xử lý</td><td>Đây là điểm phân biệt senior — thiếu là mất điểm lớn</td></tr>
-              <tr><td>☐</td><td>Đã nói ít nhất 1 failure mode + graceful degradation</td><td>Thiết kế "luôn hoạt động hoàn hảo" là thiết kế chưa xong</td></tr>
-              <tr><td>☐</td><td>Đã nói trade-off cho ≥ 3 quyết định</td><td>Trông như đang bán giải pháp, không phải kỹ sư</td></tr>
-              <tr><td>☐</td><td>Đã nói consistency: entity nào strong, entity nào eventual</td><td>Thiếu hiểu biết về phân tán</td></tr>
-              <tr><td>☐</td><td>Đã nói monitoring: biết hệ thống khoẻ bằng cách nào</td><td>Thiếu tư duy vận hành</td></tr>
-              <tr><td>☐</td><td>Đã nói điều gì sẽ làm tiếp nếu có thêm thời gian</td><td>Kết thúc cụt — không thể hiện được chiều sâu còn lại</td></tr>
+              <tr><td>1</td><td>Con số ước lượng: QPS, dung lượng, băng thông (bài 7.2)</td><td>Thiết kế không dựa trên quy mô, trông như chép một sơ đồ mẫu</td></tr>
+              <tr><td>2</td><td>Luồng chính đi trọn từ client tới nơi lưu dữ liệu</td><td>Không ai biết hệ thống thực sự chạy thế nào</td></tr>
+              <tr><td>3</td><td>Mô hình dữ liệu cho 2–3 thực thể chính</td><td>Thiết kế lơ lửng, không kiểm chứng được truy vấn có chạy nhanh không</td></tr>
+              <tr><td>4</td><td>Điểm nghẽn (bottleneck) và cách xử lý</td><td>Thiếu phần thường dùng để phân biệt ứng viên senior</td></tr>
+              <tr><td>5</td><td>Ít nhất một tình huống hỏng và cách hệ thống xuống cấp nhẹ nhàng (vẫn chạy được phần chính)</td><td>Thiết kế "luôn chạy hoàn hảo" là thiết kế chưa xong</td></tr>
+              <tr><td>6</td><td>Trade-off cho ít nhất 3 quyết định (bài 7.3)</td><td>Trông như đang bán giải pháp, không phải đang cân nhắc như kỹ sư</td></tr>
+              <tr><td>7</td><td>Mức nhất quán: dữ liệu nào cần nhất quán mạnh, dữ liệu nào chấp nhận trễ</td><td>Chưa hiểu bài toán phân tán</td></tr>
+              <tr><td>8</td><td>Giám sát: dựa vào chỉ số nào để biết hệ thống còn khoẻ</td><td>Thiếu tư duy vận hành</td></tr>
+              <tr><td>9</td><td>Việc sẽ làm tiếp nếu có thêm thời gian</td><td>Kết thúc cụt, không cho thấy bạn còn hiểu sâu hơn những gì đã nói</td></tr>
             </tbody>
           </table>
         </div>
 
+        <h3>Câu tổng kết 60 giây</h3>
+        <p>Không cần thuộc từng chữ, chỉ cần thuộc cấu trúc: hệ thống gồm gì, ba quyết định lớn kèm trade-off, điểm yếu và việc làm tiếp. Ví dụ dưới đây dùng cho bài news feed.</p>
         <div class="codeblock">
           <div class="codeblock-head"><span class="codeblock-lang">SCRIPT</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">// Câu tổng kết 60 giây — học thuộc cấu trúc</span>&#10;&#10;<span class="c-str">"Để tổng kết: hệ thống gồm [N] phần chính — [liệt kê 4–5].</span>&#10;<span class="c-str"> Luồng đọc đi qua CDN → LB → app → cache (90% hit) → DB replica.</span>&#10;<span class="c-str"> Luồng ghi đi qua app → DB leader → CDC → search index."</span>&#10;&#10;<span class="c-str">"Ba quyết định lớn và trade-off:</span>&#10;<span class="c-str"> (1) Postgres thay vì NoSQL — đánh đổi khả năng scale ghi, được ACID.</span>&#10;<span class="c-str"> (2) Cache-aside — đánh đổi staleness 60s, được giảm 90% tải DB.</span>&#10;<span class="c-str"> (3) Hybrid fan-out — đánh đổi độ phức tạp, được khả năng chịu celebrity."</span>&#10;&#10;<span class="c-str">"Điểm yếu tôi biết: [1 điểm cụ thể]. Nếu có thêm thời gian tôi sẽ</span>&#10;<span class="c-str"> [2 việc cụ thể]. Anh/chị muốn tôi đi sâu vào phần nào?"</span>&#10;&#10;<span class="c-com">// Câu cuối mở ra cho interviewer — thể hiện hợp tác, không độc diễn</span></code></pre>
+          <pre><code><span class="c-com">// Câu tổng kết 60 giây: thuộc cấu trúc, không cần thuộc chữ</span>&#10;&#10;<span class="c-str">"Để tổng kết: hệ thống gồm [N] phần chính, là [liệt kê 4–5 phần].</span>&#10;<span class="c-str"> Luồng đọc đi qua LB → app → cache (hit 90%) → DB replica.</span>&#10;<span class="c-str"> Luồng ghi đi qua app → DB chính → CDC → search index."</span>&#10;&#10;<span class="c-str">"Ba quyết định lớn và trade-off của chúng:</span>&#10;<span class="c-str"> (1) Postgres thay vì NoSQL: được transaction ACID, đổi lại scale ghi khó hơn.</span>&#10;<span class="c-str"> (2) Cache-aside: giảm khoảng 90% lượt đọc vào DB, đổi lại dữ liệu có thể cũ tối đa 5 phút.</span>&#10;<span class="c-str"> (3) Fan-out kết hợp: chịu được người có hàng triệu follower, đổi lại phức tạp hơn."</span>&#10;&#10;<span class="c-str">"Điểm yếu tôi thấy: [1 điểm cụ thể]. Nếu có thêm thời gian tôi sẽ</span>&#10;<span class="c-str"> [2 việc cụ thể]. Anh/chị muốn tôi đi sâu thêm vào phần nào?"</span>&#10;&#10;<span class="c-com">// Câu cuối nhường lời cho interviewer: cho thấy bạn hợp tác, không độc diễn</span></code></pre>
         </div>
 
-        <h3>Lộ trình luyện tập 4 tuần</h3>
+        <h3>Mock interview và lộ trình luyện tập 4 tuần</h3>
+        <p>Đọc bài giải mẫu khác rất xa với tự nói trong 45 phút. Mock interview giúp bạn tập đúng điều kiện thật: có đồng hồ, có người ngắt lời, có câu hỏi vặn. Người đóng vai interviewer có thể là đồng nghiệp, bạn học, hoặc một nền tảng ghép cặp phỏng vấn thử. Họ không cần giỏi hơn bạn; chỉ cần chịu bấm giờ, hỏi "tại sao?" và ghi lại chỗ bạn bị lúng túng. Sau mỗi buổi, đối chiếu với checklist ở trên để biết mình thiếu gì.</p>
         <div class="diagram">
-          <svg viewBox="0 0 760 300" role="img" aria-label="Lộ trình luyện phỏng vấn bốn tuần từ học khung đến mock interview với người thật">
+          <svg viewBox="0 0 760 334" role="img" aria-label="Lộ trình luyện phỏng vấn bốn tuần: tuần 1 học khung, tuần 2 tự làm có bấm giờ, tuần 3 mock interview với người thật, tuần 4 tinh chỉnh; bên dưới là năm bài nên làm trước">
             <defs>
               <marker id="m7c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
@@ -41,65 +45,82 @@ sectionId: "checklist"
             </defs>
             <rect x="16" y="34" width="170" height="112" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="101" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">TUẦN 1 — Khung</text>
-            <text x="32" y="82" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Học thuộc khung 45'</text>
+            <text x="32" y="82" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Thuộc khung 45 phút</text>
             <text x="32" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Tập estimation 10 bài</text>
-            <text x="32" y="114" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Viết template ra giấy</text>
-            <text x="32" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Chưa cần làm full bài</text>
+            <text x="32" y="114" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Viết các khung ra giấy</text>
+            <text x="32" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Chưa cần làm trọn bài</text>
 
             <rect x="202" y="34" width="170" height="112" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="287" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">TUẦN 2 — Tự làm</text>
-            <text x="218" y="82" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• 5 bài kinh điển</text>
-            <text x="218" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Viết ra giấy 45', bấm giờ</text>
+            <text x="218" y="82" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• 5 bài kinh điển bên dưới</text>
+            <text x="218" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Bấm giờ 45 phút mỗi bài</text>
             <text x="218" y="114" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Tự ghi âm, nghe lại</text>
-            <text x="218" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">Đau nhất nhưng hiệu quả nhất</text>
+            <text x="218" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">Khó chịu nhất nhưng hiệu quả nhất</text>
 
             <rect x="388" y="34" width="170" height="112" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="473" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">TUẦN 3 — Mock</text>
-            <text x="404" y="82" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• 3 buổi mock với người</text>
-            <text x="404" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Nhờ hỏi khó, phản biện</text>
-            <text x="404" y="114" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Ghi lại điểm yếu</text>
-            <text x="404" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Sửa từng điểm yếu</text>
+            <text x="404" y="82" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• 3 buổi mock với người thật</text>
+            <text x="404" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Nhờ họ hỏi khó, phản biện</text>
+            <text x="404" y="114" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Ghi lại từng điểm yếu</text>
+            <text x="404" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Sửa xong mới mock tiếp</text>
 
             <rect x="574" y="34" width="170" height="112" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="659" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">TUẦN 4 — Tinh chỉnh</text>
             <text x="590" y="82" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• 5 bài khó hơn</text>
-            <text x="590" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Tập nói trade-off</text>
+            <text x="590" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Luyện nói trade-off</text>
             <text x="590" y="114" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Chuẩn bị câu hỏi ngược</text>
-            <text x="590" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Nghỉ ngơi, không học mới</text>
+            <text x="590" y="130" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">• Ngày cuối nghỉ, không học mới</text>
 
             <path d="M186,90 L200,90" stroke="#505a68" stroke-width="2" marker-end="url(#m7c)"/>
             <path d="M372,90 L386,90" stroke="#505a68" stroke-width="2" marker-end="url(#m7c)"/>
             <path d="M558,90 L572,90" stroke="#505a68" stroke-width="2" marker-end="url(#m7c)"/>
 
-            <rect x="16" y="168" width="728" height="112" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
+            <rect x="16" y="168" width="728" height="150" rx="9" fill="#fff" stroke="#151515" stroke-width="2"/>
             <text x="34" y="192" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Năm bài nên tự làm trước tiên (theo thứ tự)</text>
-            <text x="34" y="214" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><strong>1. URL Shortener</strong> — dễ nhất, kiểm tra estimation + ID generation. <strong>2. Rate Limiter</strong> — kiểm tra thuật toán + distributed state.</text>
-            <text x="34" y="234" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><strong>3. News Feed</strong> — kiểm tra fan-out, celebrity problem, caching. <strong>4. Chat</strong> — kiểm tra realtime, presence, ordering.</text>
-            <text x="34" y="254" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><strong>5. Payment / Ledger</strong> — kiểm tra idempotency, transaction, đối soát. Bài này khó nhất và ít người làm tốt.</text>
-            <text x="34" y="272" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Làm 5 bài này kỹ tốt hơn làm 20 bài qua loa — vì 80% kỹ năng lặp lại giữa các bài.</text>
+            <text x="34" y="214" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><tspan font-weight="800" fill="#151515">1. URL Shortener (5.1)</tspan> — dễ nhất; luyện estimation và cách sinh ID ngắn.</text>
+            <text x="34" y="232" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><tspan font-weight="800" fill="#151515">2. Rate Limiter (5.2)</tspan> — luyện thuật toán và bộ đếm dùng chung giữa nhiều máy.</text>
+            <text x="34" y="250" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><tspan font-weight="800" fill="#151515">3. News Feed (5.4)</tspan> — luyện fan-out, bài toán người nổi tiếng, cache.</text>
+            <text x="34" y="268" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><tspan font-weight="800" fill="#151515">4. Chat (5.5)</tspan> — luyện thời gian thực, trạng thái online, thứ tự tin nhắn.</text>
+            <text x="34" y="286" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68"><tspan font-weight="800" fill="#151515">5. Payment / Ledger (5.9)</tspan> — luyện idempotency, transaction, đối soát; khó nhất và ít người làm tốt.</text>
+            <text x="34" y="306" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Làm kỹ 5 bài này tốt hơn làm qua loa 20 bài, vì phần lớn kỹ năng lặp lại giữa các bài.</text>
           </svg>
-          <div class="diagram-cap">Hình 7.3 — Luyện tập có cấu trúc: khung trước, tự làm sau, mock cuối</div>
+          <div class="diagram-cap">Hình 7.3 — Luyện tập có cấu trúc: học khung trước, tự làm sau, mock interview sau cùng</div>
         </div>
 
-        <h3>Câu hỏi ngược — chuẩn bị 2 câu</h3>
+        <h3>Câu hỏi ngược: chuẩn bị sẵn 2–3 câu</h3>
+        <p>Cuối buổi, interviewer thường hỏi "bạn có câu hỏi gì không?". Câu hỏi tốt cho thấy bạn quan tâm thật tới công việc:</p>
         <ul class="list-check">
-          <li>"Team hiện tại đang gặp khó khăn nhất ở phần nào của hệ thống? Tôi muốn biết mình sẽ làm gì trong 3 tháng đầu."</li>
-          <li>"Quy trình từ ý tưởng đến production hiện nay mất bao lâu? Có gì đang được cải thiện không?"</li>
-          <li>"Điều gì khiến anh/chị thích làm việc ở đây?" — câu này luôn tốt, nhưng đừng hỏi nếu đã hết giờ.</li>
+          <li>"Team đang gặp khó nhất ở phần nào của hệ thống? Tôi muốn hình dung mình sẽ làm gì trong 3 tháng đầu."</li>
+          <li>"Từ lúc có ý tưởng tới lúc lên production hiện mất bao lâu? Có gì đang được cải thiện không?"</li>
+          <li>"Điều gì khiến anh/chị thích làm việc ở đây?" Câu này luôn ổn, nhưng đừng hỏi nếu đã hết giờ.</li>
         </ul>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
             <div class="callout-title">Ba điều không nên làm trong 5 phút cuối</div>
-            <p><strong>1. Xin thêm thời gian để vẽ thêm.</strong> Thời gian đã hết; hãy tổng kết những gì có. <strong>2. Hỏi "em có đỗ không?".</strong> Không bao giờ. <strong>3. Bào chữa cho điểm yếu.</strong> Nếu bạn biết thiết kế có lỗ hổng, hãy nói thẳng: "Tôi biết phần này chưa xử lý tốt trường hợp X. Nếu có thêm thời gian, tôi sẽ [giải pháp]." Thừa nhận có kiểm soát luôn tốt hơn bị phát hiện.</p>
+            <p><strong>1. Xin thêm thời gian để vẽ tiếp.</strong> Hết giờ là hết; hãy tổng kết những gì đã có. <strong>2. Hỏi "em có đỗ không?".</strong> Interviewer thường không được phép trả lời, và câu hỏi chỉ làm không khí ngượng ngùng. <strong>3. Bào chữa cho điểm yếu.</strong> Nếu biết thiết kế còn lỗ hổng, hãy nói thẳng: "Tôi biết phần này chưa xử lý tốt trường hợp X. Nếu có thêm thời gian, tôi sẽ [giải pháp]." Tự nói ra luôn tốt hơn để interviewer phát hiện.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-ico">i</div>
+          <div class="callout-body">
+            <div class="callout-title">Điều cuối cùng: giữ bình tĩnh quan trọng không kém kiến thức</div>
+            <p>Interviewer biết bạn đang căng thẳng. Họ không tìm người biết mọi thứ; họ tìm người <strong>suy nghĩ có cấu trúc ngay cả khi không biết</strong>. Gặp câu chưa từng thấy, hãy nói: "Tôi chưa gặp bài này. Tôi sẽ suy luận từ nguyên tắc: nếu cần X thì..." rồi đi từng bước. Đó cũng chính là điều bạn sẽ làm trong công việc thật. Và nhớ rằng một buổi phỏng vấn không quyết định cả sự nghiệp. Chuẩn bị kỹ, nói rõ ràng, thừa nhận giới hạn: đó là những gì bạn kiểm soát được.</p>
           </div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Điều cuối cùng — bình tĩnh quan trọng hơn kiến thức</div>
-            <p>Interviewer biết bạn đang căng thẳng. Họ không tìm người biết mọi thứ — họ tìm người <strong>suy nghĩ có cấu trúc khi không biết</strong>. Nếu bị hỏi điều chưa từng gặp, hãy nói: "Tôi chưa gặp bài này. Tôi sẽ suy luận từ nguyên tắc: nếu cần X thì... " và đi từng bước. Đó chính xác là điều bạn sẽ làm trong công việc thật. Và nhớ: một buổi phỏng vấn không quyết định sự nghiệp của bạn. Chuẩn bị tốt, nói rõ ràng, thừa nhận giới hạn — đó là tất cả những gì có thể kiểm soát.</p>
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Khoảng phút 40, lướt checklist 9 mục; mục nào thiếu thì bổ sung trước khi hết giờ.</li>
+              <li>Tổng kết 60 giây: hệ thống gồm gì, ba quyết định kèm trade-off, điểm yếu, việc làm tiếp.</li>
+              <li>Mock interview với người thật là cách luyện sát điều kiện thật nhất.</li>
+              <li>Làm kỹ 5 bài kinh điển trước: URL shortener, rate limiter, news feed, chat, payment.</li>
+              <li>Tự nói ra điểm yếu, chuẩn bị 2–3 câu hỏi ngược, đừng xin thêm giờ.</li>
+            </ul>
           </div>
         </div>

@@ -1,46 +1,46 @@
 ---
 title: "Tài nguyên học tiếp & bước đi sau khoá này"
-description: "Bạn đã đi qua 66 chủ đề. Điều quan trọng bây giờ không phải học thêm nhiều hơn mà là áp dụng có chủ đích — mỗi tuần một bài, có ghi chép, có phản biện."
+description: "Bạn đã đi hết tám module. Việc quan trọng bây giờ không phải học thêm thật nhiều mà là áp dụng có chủ đích: mỗi tuần một bài, có ghi chép, có người phản biện. Bài này gợi ý sách, nguồn đọc online, bốn bước tiếp theo và thang tự đánh giá."
 module: 7
 order: 6
 num: "7.6"
 sectionId: "resources"
 ---
-<p>Bạn đã đi qua 66 chủ đề. Điều quan trọng bây giờ không phải học thêm nhiều hơn mà là <span class="kw">áp dụng có chủ đích</span> — mỗi tuần một bài, có ghi chép, có phản biện.</p>
+<p>Bạn đã đi hết tám module, từ mạng máy tính tới kiến trúc cloud và cách trình bày trong phỏng vấn. Việc quan trọng bây giờ không phải học thêm thật nhiều mà là <span class="kw">áp dụng có chủ đích</span>: mỗi tuần một bài, có ghi chép, có người phản biện. Bài này gợi ý nên đọc gì tiếp, đọc thế nào cho hiệu quả, và làm gì để kiến thức thành năng lực thật.</p>
 
-        <h3>Sách — đọc theo thứ tự này</h3>
+        <h3>Sách: đọc theo thứ tự này</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Sách</th><th>Đọc khi</th><th>Giá trị thật</th></tr></thead>
+            <thead><tr><th>Sách</th><th>Đọc khi</th><th>Giá trị</th></tr></thead>
             <tbody>
-              <tr><td><strong>System Design Interview (Alex Xu), Vol 1 &amp; 2</strong></td><td>Đang luyện phỏng vấn</td><td>15 + 13 bài kinh điển với con số cụ thể. Đọc song song với Module 5 — mỗi chương là một bài tập.</td></tr>
-              <tr><td><strong>Designing Data-Intensive Applications</strong> (Kleppmann)</td><td>Sau khi đã có nền</td><td>Cuốn sách quan trọng nhất về hệ phân tán ứng dụng. Giải thích <em>tại sao</em> đằng sau mọi lựa chọn. Đọc chậm, 1 chương/tuần.</td></tr>
-              <tr><td><strong>Site Reliability Engineering</strong> (Google)</td><td>Khi đã đi làm</td><td>Miễn phí online. Chương về SLO, error budget, on-call là chuẩn mực ngành.</td></tr>
-              <tr><td><strong>Database Internals</strong> (Petrov)</td><td>Khi muốn hiểu sâu storage</td><td>B+ tree, LSM, compaction ở mức implementation. Nối tiếp Module 3.</td></tr>
-              <tr><td><strong>Release It!</strong> (Nygard)</td><td>Khi làm production</td><td>Circuit breaker, bulkhead, stability patterns — nguồn gốc của mục 4.5.</td></tr>
+              <tr><td><strong>System Design Interview</strong> (Alex Xu), tập 1 và 2</td><td>Đang luyện phỏng vấn</td><td>Khoảng 12 bài thiết kế ở tập 1 và 13 bài ở tập 2, có con số cụ thể. Đọc song song với Module 5; mỗi chương là một bài tập để tự làm trước rồi mới đọc lời giải.</td></tr>
+              <tr><td><strong>Designing Data-Intensive Applications</strong> (Kleppmann)</td><td>Sau khi đã có nền</td><td>Có lẽ là cuốn quan trọng nhất về hệ thống xử lý nhiều dữ liệu. Giải thích <em>vì sao</em> đằng sau các lựa chọn về lưu trữ, nhân bản, phân mảnh, nhất quán. Đọc chậm, mỗi tuần một chương.</td></tr>
+              <tr><td><strong>Site Reliability Engineering</strong> (Google)</td><td>Khi đã đi làm</td><td>Đọc miễn phí trên mạng. Các chương về SLO, error budget, on-call là chuẩn mực của ngành (bài 6.4).</td></tr>
+              <tr><td><strong>Database Internals</strong> (Petrov)</td><td>Khi muốn hiểu sâu phần lưu trữ</td><td>B+ tree, LSM tree, compaction ở mức cài đặt. Đọc tiếp sau Module 3.</td></tr>
+              <tr><td><strong>Release It!</strong> (Nygard)</td><td>Khi làm hệ thống production</td><td>Circuit breaker, bulkhead và các mẫu giữ ổn định; cuốn này phổ biến các khái niệm trong bài 4.5.</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Nguồn online đáng thời gian</h3>
+        <h3>Nguồn online đáng bỏ thời gian</h3>
         <ul class="list-bullet">
-          <li><strong>Engineering blog của công ty thật:</strong> Netflix TechBlog, Uber Engineering, Discord, Figma, Cloudflare, Shopify. Đọc bài về một sự cố cụ thể — giá trị cao hơn 10 bài tổng quan.</li>
-          <li><strong>Jepsen.io</strong> — phân tích tính nhất quán của DB phân tán. Đọc báo cáo về một DB bạn đang dùng; bạn sẽ phát hiện nhiều điều không có trong tài liệu.</li>
-          <li><strong>Postmortem công khai</strong> — Cloudflare, AWS, GitLab, Slack đều công bố. Đọc 5 cái và bạn sẽ thấy pattern lặp lại: cấu hình sai, thiếu giới hạn, failover chưa diễn tập.</li>
-          <li><strong>Paper kinh điển:</strong> Dynamo (2007), Spanner (2012), Raft (2014), Kafka (2011), Bigtable (2006). Đọc phần introduction và evaluation là đủ cho hầu hết nhu cầu.</li>
+          <li><strong>Blog kỹ thuật của các công ty:</strong> Netflix TechBlog, Uber Engineering, Discord, Figma, Cloudflare, Shopify. Một bài kể chi tiết một sự cố hay một lần chuyển đổi hệ thống thường đáng giá hơn mười bài tổng quan.</li>
+          <li><strong>Jepsen</strong> (jepsen.io): các báo cáo kiểm thử xem database phân tán có thật sự giữ đúng mức nhất quán đã hứa không. Đọc báo cáo về một DB bạn đang dùng; bạn sẽ thấy nhiều điều tài liệu chính thức không nói.</li>
+          <li><strong>Postmortem công khai:</strong> Cloudflare, AWS, GitLab, Slack đều từng công bố báo cáo sau sự cố. Đọc khoảng năm báo cáo, bạn sẽ thấy các nguyên nhân lặp lại: đẩy cấu hình sai, thiếu giới hạn, failover chưa từng diễn tập.</li>
+          <li><strong>Paper kinh điển:</strong> Bigtable (2006), Dynamo (2007), Kafka (2011), Spanner (2012), Raft (2014). Với hầu hết nhu cầu, đọc phần giới thiệu và phần mô tả thiết kế là đủ.</li>
         </ul>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Cách đọc hiệu quả nhất</div>
-            <p>Đừng đọc để "biết thêm". Đọc với một câu hỏi cụ thể trong đầu: "Nếu tôi phải thiết kế lại hệ thống tôi đang làm, tôi sẽ đổi gì?" Sau mỗi bài đọc, viết <strong>3 dòng</strong>: (1) ý chính, (2) điều áp dụng được cho hệ thống của tôi, (3) điều tôi chưa hiểu. Ba dòng này quan trọng hơn việc đọc thêm 20 bài. Người đọc 20 bài không ghi chép sẽ nhớ ít hơn người đọc 5 bài có ghi chép.</p>
+            <p>Đừng đọc chỉ để "biết thêm". Hãy đọc với một câu hỏi cụ thể trong đầu, ví dụ: "Nếu phải thiết kế lại hệ thống tôi đang làm, tôi sẽ đổi gì?" Đọc xong mỗi bài, viết <strong>3 dòng</strong>: (1) ý chính, (2) điều áp dụng được cho hệ thống của mình, (3) điều mình chưa hiểu. Ba dòng đó giá trị hơn đọc thêm 20 bài. Người đọc 20 bài mà không ghi chép thường nhớ ít hơn người đọc 5 bài có ghi chép.</p>
           </div>
         </div>
 
         <h3>Bước đi sau khoá này</h3>
         <div class="diagram">
-          <svg viewBox="0 0 760 280" role="img" aria-label="Bốn bước tiếp theo sau khoá học từ luyện phỏng vấn đến dạy lại cho người khác">
+          <svg viewBox="0 0 760 290" role="img" aria-label="Bốn bước tiếp theo sau khoá học: luyện phỏng vấn, áp dụng vào việc thật, vận hành thật, dạy lại người khác; bước 2 và 3 quan trọng nhất">
             <defs>
               <marker id="m7d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
@@ -49,51 +49,53 @@ sectionId: "resources"
             <rect x="16" y="34" width="170" height="98" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
             <text x="101" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">BƯỚC 1</text>
             <text x="101" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">Luyện phỏng vấn</text>
-            <text x="32" y="100" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">10 bài, mỗi bài 45 phút</text>
-            <text x="32" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">có ghi âm + tự đánh giá</text>
+            <text x="32" y="100" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">10 bài, mỗi bài bấm giờ 45 phút,</text>
+            <text x="32" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">ghi âm và tự chấm (bài 7.5)</text>
 
             <rect x="202" y="34" width="170" height="98" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
             <text x="287" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">BƯỚC 2</text>
-            <text x="287" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">Áp dụng vào thật</text>
-            <text x="218" y="100" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Chọn 1 vấn đề ở công ty,</text>
-            <text x="218" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">viết 1 trang design doc</text>
+            <text x="287" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">Áp dụng vào việc thật</text>
+            <text x="218" y="100" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Chọn 1 vấn đề ở nơi làm việc,</text>
+            <text x="218" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">viết design doc 1 trang</text>
 
             <rect x="388" y="34" width="170" height="98" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
             <text x="473" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">BƯỚC 3</text>
             <text x="473" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">Vận hành thật</text>
             <text x="404" y="100" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Đo SLO, viết runbook,</text>
-            <text x="404" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">chạy 1 game day</text>
+            <text x="404" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">diễn tập sự cố (game day)</text>
 
             <rect x="574" y="34" width="170" height="98" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="659" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">BƯỚC 4</text>
             <text x="659" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#151515">Dạy lại</text>
-            <text x="590" y="100" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Viết blog, thuyết trình,</text>
-            <text x="590" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">mentor. Hiểu = giải thích được.</text>
+            <text x="590" y="100" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Viết blog, thuyết trình, mentor.</text>
+            <text x="590" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Giải thích được mới là hiểu.</text>
 
             <path d="M186,83 L200,83" stroke="#505a68" stroke-width="2" marker-end="url(#m7d)"/>
             <path d="M372,83 L386,83" stroke="#505a68" stroke-width="2" marker-end="url(#m7d)"/>
             <path d="M558,83 L572,83" stroke="#505a68" stroke-width="2" marker-end="url(#m7d)"/>
 
-            <rect x="16" y="152" width="728" height="50" rx="8" fill="#fff" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Bước nào quan trọng nhất?</text>
-            <text x="34" y="192" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Bước 2 và 3. Kiến thức không áp dụng được vào hệ thống thật sẽ mờ dần trong 6 tháng. Còn một quyết định bạn đã bảo vệ trước người khác thì nhớ mãi.</text>
+            <rect x="16" y="152" width="728" height="58" rx="8" fill="#fff" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="172" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Bước nào quan trọng nhất?</text>
+            <text x="34" y="189" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Bước 2 và 3. Kiến thức không được dùng vào hệ thống thật sẽ mờ dần sau vài tháng.</text>
+            <text x="34" y="204" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Còn một quyết định bạn đã tự đưa ra và bảo vệ trước người khác thì sẽ nhớ rất lâu.</text>
 
-            <rect x="16" y="216" width="728" height="50" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="238" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Đừng học tiếp ngay</text>
-            <text x="34" y="256" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Học 3 khoá nữa mà không làm bài nào sẽ cho cảm giác tiến bộ nhưng không tạo năng lực. Hãy dừng 4 tuần để làm bước 1–2 trước.</text>
+            <rect x="16" y="222" width="728" height="54" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="244" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Đừng lao vào khoá học tiếp theo ngay</text>
+            <text x="34" y="262" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Học thêm 3 khoá mà không làm bài nào cho cảm giác tiến bộ nhưng không tạo ra năng lực. Hãy dành 4 tuần cho bước 1 và 2 trước.</text>
           </svg>
-          <div class="diagram-cap">Hình 7.4 — Học → làm → vận hành → dạy: vòng tròn tạo năng lực thật</div>
+          <div class="diagram-cap">Hình 7.4 — Luyện → áp dụng → vận hành → dạy lại: kiến thức chỉ thành năng lực khi được dùng vào việc thật</div>
         </div>
 
-        <h3>Tự đánh giá — thang 4 mức</h3>
+        <h3>Tự đánh giá: thang 4 mức</h3>
+        <p>Với mỗi khái niệm trong khoá (Kafka, sharding, CAP...), hãy tự hỏi mình đang ở mức nào:</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Mức</th><th>Dấu hiệu</th><th>Bước tiếp</th></tr></thead>
             <tbody>
-              <tr><td><strong>Biết tên</strong></td><td>Nhận ra "Kafka", "sharding", "CAP" nhưng không giải thích được</td><td>Đọc lại Module 2, 3 — tập nói mỗi khái niệm trong 60 giây</td></tr>
-              <tr><td><strong>Hiểu</strong></td><td>Giải thích được cơ chế, nhưng chưa biết khi nào chọn</td><td>Làm bảng trade-off ở mục 7.3 bằng lời của mình</td></tr>
-              <tr><td><strong>Áp dụng được</strong></td><td>Thiết kế được trong 45 phút, nêu được trade-off và failure</td><td>Mock interview, viết design doc thật</td></tr>
-              <tr><td><strong>Vận hành được</strong></td><td>Đã đối mặt sự cố thật, đã rollback, đã trực on-call</td><td>Dạy lại người khác — đây là mức cao nhất</td></tr>
+              <tr><td><strong>1. Biết tên</strong></td><td>Nhận ra "Kafka", "sharding", "CAP" nhưng chưa giải thích được</td><td>Đọc lại Module 2 và 3; tập giải thích mỗi khái niệm trong 60 giây</td></tr>
+              <tr><td><strong>2. Hiểu</strong></td><td>Giải thích được cơ chế, nhưng chưa biết khi nào nên chọn</td><td>Viết lại bảng trade-off ở bài 7.3 bằng lời của mình</td></tr>
+              <tr><td><strong>3. Áp dụng được</strong></td><td>Thiết kế được trong 45 phút, nêu được trade-off và chỗ có thể hỏng</td><td>Mock interview, viết design doc cho việc thật</td></tr>
+              <tr><td><strong>4. Vận hành được</strong></td><td>Đã xử lý sự cố thật, đã rollback, đã trực on-call</td><td>Dạy lại người khác, viết và chia sẻ postmortem</td></tr>
             </tbody>
           </table>
         </div>
@@ -101,7 +103,21 @@ sectionId: "resources"
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
-            <div class="callout-title">Tổng kết khoá học — những gì bạn đã có</div>
-            <p><strong>66 chủ đề</strong> trải từ nền tảng mạng đến kiến trúc cloud. <strong>51 diagram</strong> để tham chiếu khi trình bày. <strong>115 khái niệm</strong> với định nghĩa và ngữ cảnh dùng. <strong>45 câu hỏi</strong> kèm đáp án chi tiết để tự kiểm tra. Nhưng thứ quan trọng nhất không phải số lượng — mà là <strong>khung tư duy</strong>: luôn bắt đầu bằng yêu cầu, lượng hoá bằng con số, chọn giải pháp kèm trade-off, và thiết kế cho lúc hệ thống hỏng. Khung đó áp dụng được cho mọi hệ thống bạn sẽ xây trong 10 năm tới, kể cả những công nghệ chưa tồn tại.</p>
+            <div class="callout-title">Tổng kết khoá học</div>
+            <p>Khoá học trải từ nền tảng mạng tới kiến trúc cloud, kèm sơ đồ để tham chiếu khi trình bày, danh sách khái niệm và câu hỏi tự kiểm tra ở cuối mỗi module. Nhưng thứ quan trọng nhất không phải số bài đã đọc mà là <strong>khung tư duy</strong>: bắt đầu từ yêu cầu, lượng hoá bằng con số, chọn giải pháp kèm trade-off, và thiết kế cho lúc hệ thống hỏng. Công nghệ sẽ thay đổi, còn khung đó dùng được cho mọi hệ thống bạn sẽ xây.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Sách theo thứ tự: Alex Xu khi luyện phỏng vấn, Kleppmann khi đã có nền, SRE book khi đi làm.</li>
+              <li>Blog kỹ thuật, báo cáo Jepsen và postmortem công khai cho bạn bài học từ hệ thống thật.</li>
+              <li>Đọc với một câu hỏi trong đầu; mỗi bài viết 3 dòng: ý chính, điều áp dụng được, điều chưa hiểu.</li>
+              <li>Bốn bước tiếp: luyện phỏng vấn, áp dụng vào việc thật, vận hành thật, dạy lại.</li>
+              <li>Tự đánh giá theo 4 mức: biết tên, hiểu, áp dụng được, vận hành được.</li>
+            </ul>
           </div>
         </div>
