@@ -1,31 +1,38 @@
 ---
 title: "Payment & Ledger — nơi sai một đồng là mất niềm tin"
-description: "Hệ thống thanh toán có yêu cầu khắc nghiệt hơn mọi hệ thống khác: không được mất tiền, không được tạo tiền, và phải giải thích được từng đồng."
+description: "Hệ thống thanh toán có yêu cầu khắt khe hơn mọi hệ thống khác: không được mất tiền, không được tự sinh ra tiền, và phải giải thích được từng đồng. Bài này thiết kế sổ cái kép, state machine, chống trùng lặp và đối soát."
 module: 5
 order: 9
 num: "5.9"
 sectionId: "payment"
 ---
-<p>Hệ thống thanh toán có yêu cầu khắc nghiệt hơn mọi hệ thống khác: <span class="kw-r">không được mất tiền, không được tạo tiền, và phải giải thích được từng đồng</span>. Các kỹ thuật ở đây là bài học chung cho mọi hệ thống cần tính đúng đắn cao.</p>
+<p>Hệ thống thanh toán có yêu cầu khắt khe hơn mọi hệ thống khác: <span class="kw-r">không được mất tiền, không được tự sinh ra tiền, và phải giải thích được từng đồng</span>. Các kỹ thuật ở đây là bài học chung cho mọi hệ thống cần độ chính xác cao. Vài thuật ngữ:</p>
+        <ul class="list-bullet">
+          <li><strong>PSP</strong> (Payment Service Provider): bên trung gian xử lý thanh toán với ngân hàng và tổ chức thẻ, như Stripe, VNPay, MoMo. Hệ thống của bạn gọi API của PSP chứ không nói chuyện trực tiếp với ngân hàng.</li>
+          <li><strong>Authorize</strong> (giữ tiền) và <strong>capture</strong> (trừ tiền thật): giống khách sạn "giữ" một khoản trên thẻ lúc nhận phòng, đến lúc trả phòng mới trừ.</li>
+          <li><strong>Webhook</strong>: PSP chủ động gọi vào một URL của bạn để báo kết quả, ví dụ "giao dịch X đã thành công".</li>
+          <li><strong>Ledger</strong> (sổ cái): nơi ghi lại mọi biến động tiền.</li>
+        </ul>
 
-        <h3>Double-entry ledger — nền tảng không thể bỏ qua</h3>
-        <p>Nguyên tắc: mỗi giao dịch ghi <strong>ít nhất hai bút toán</strong>, tổng bằng 0. Không bao giờ <code>UPDATE balance = balance - 100</code>; chỉ <code>INSERT</code> bút toán, và số dư được tính từ tổng.</p>
+        <h3>Sổ cái kép (double-entry ledger) — nền tảng không thể bỏ qua</h3>
+        <p>Đây là nguyên tắc kế toán đã dùng hàng trăm năm: mỗi giao dịch ghi <strong>ít nhất hai bút toán</strong>, một bên giảm, một bên tăng, tổng bằng 0. Tiền không tự sinh ra hay mất đi, chỉ chuyển từ tài khoản này sang tài khoản khác. Sổ cái <strong>chỉ được thêm</strong>: không bao giờ sửa hay xoá bút toán cũ; sai thì ghi thêm bút toán điều chỉnh.</p>
 
         <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">SQL</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-com">-- Sổ cái: chỉ INSERT, không bao giờ UPDATE/DELETE</span>&#10;<span class="c-key">CREATE TABLE</span> ledger_entries (&#10;  id           <span class="c-key">BIGSERIAL</span>,&#10;  txn_id       <span class="c-key">UUID</span>        <span class="c-key">NOT NULL</span>,   <span class="c-com">-- cùng 1 giao dịch</span>&#10;  account_id   <span class="c-key">BIGINT</span>      <span class="c-key">NOT NULL</span>,&#10;  amount       <span class="c-key">NUMERIC</span>(<span class="c-num">20</span>,<span class="c-num">4</span>) <span class="c-key">NOT NULL</span>, <span class="c-com">-- dương = có, âm = nợ</span>&#10;  currency     <span class="c-key">CHAR</span>(<span class="c-num">3</span>)     <span class="c-key">NOT NULL</span>,&#10;  created_at   <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">DEFAULT</span> now(),&#10;  <span class="c-key">CONSTRAINT</span> amount_nonzero <span class="c-key">CHECK</span> (amount &lt;&gt; <span class="c-num">0</span>)&#10;);&#10;<span class="c-key">CREATE INDEX</span> idx_ledger_txn <span class="c-key">ON</span> ledger_entries(txn_id);&#10;<span class="c-key">CREATE INDEX</span> idx_ledger_acc <span class="c-key">ON</span> ledger_entries(account_id, created_at <span class="c-key">DESC</span>);&#10;&#10;<span class="c-com">-- Chuyển 100.000đ từ A sang B: hai bút toán trong CÙNG transaction</span>&#10;<span class="c-key">BEGIN</span>;&#10;  <span class="c-key">INSERT INTO</span> ledger_entries (txn_id, account_id, amount, currency)&#10;  <span class="c-key">VALUES</span>&#10;    (<span class="c-str">'txn-8f2a'</span>, <span class="c-num">1001</span>, -<span class="c-num">100000.0000</span>, <span class="c-str">'VND'</span>),  <span class="c-com">-- nợ A</span>&#10;    (<span class="c-str">'txn-8f2a'</span>, <span class="c-num">1002</span>,  <span class="c-num">100000.0000</span>, <span class="c-str">'VND'</span>);  <span class="c-com">-- có B</span>&#10;<span class="c-key">COMMIT</span>;&#10;<span class="c-com">-- Tổng amount của mọi txn_id phải = 0. Job reconcile kiểm tra liên tục.</span>&#10;&#10;<span class="c-com">-- Số dư = tổng bút toán (cache ở bảng riêng để không phải SUM mỗi lần)</span>&#10;<span class="c-key">SELECT</span> <span class="c-key">COALESCE</span>(<span class="c-key">SUM</span>(amount), <span class="c-num">0</span>) <span class="c-key">FROM</span> ledger_entries&#10;<span class="c-key">WHERE</span> account_id = <span class="c-num">1001</span> <span class="c-key">AND</span> currency = <span class="c-str">'VND'</span>;</code></pre>
+          <div class="codeblock-head"><span class="codeblock-lang">SQL — PostgreSQL</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-com">-- Sổ cái: chỉ INSERT, không bao giờ UPDATE/DELETE</span>&#10;<span class="c-key">CREATE TABLE</span> ledger_entries (&#10;  id           <span class="c-key">BIGSERIAL</span>   <span class="c-key">PRIMARY KEY</span>,&#10;  txn_id       <span class="c-key">UUID</span>        <span class="c-key">NOT NULL</span>,   <span class="c-com">-- các bút toán của cùng một giao dịch</span>&#10;  account_id   <span class="c-key">BIGINT</span>      <span class="c-key">NOT NULL</span>,&#10;  amount       <span class="c-key">BIGINT</span>      <span class="c-key">NOT NULL</span>,   <span class="c-com">-- đơn vị nhỏ nhất (đồng); âm = giảm, dương = tăng</span>&#10;  currency     <span class="c-key">CHAR</span>(<span class="c-num">3</span>)     <span class="c-key">NOT NULL</span>,&#10;  created_at   <span class="c-key">TIMESTAMPTZ</span> <span class="c-key">NOT NULL</span> <span class="c-key">DEFAULT</span> now(),&#10;  <span class="c-key">CHECK</span> (amount &lt;&gt; <span class="c-num">0</span>)&#10;);&#10;<span class="c-key">CREATE INDEX</span> <span class="c-key">ON</span> ledger_entries (txn_id);&#10;<span class="c-key">CREATE INDEX</span> <span class="c-key">ON</span> ledger_entries (account_id, created_at <span class="c-key">DESC</span>);&#10;&#10;<span class="c-com">-- Số dư hiện tại: bản tổng hợp của sổ cái, cập nhật trong CÙNG transaction</span>&#10;<span class="c-key">CREATE TABLE</span> account_balances (&#10;  account_id <span class="c-key">BIGINT</span>, currency <span class="c-key">CHAR</span>(<span class="c-num">3</span>), balance <span class="c-key">BIGINT</span> <span class="c-key">NOT NULL</span>,&#10;  <span class="c-key">PRIMARY KEY</span> (account_id, currency)&#10;);&#10;&#10;<span class="c-com">-- Chuyển 100.000đ từ A (1001) sang B (1002)</span>&#10;<span class="c-key">BEGIN</span>;&#10;  <span class="c-com">-- Trừ A, chỉ khi đủ tiền. 0 dòng bị ảnh hưởng = không đủ tiền → ROLLBACK</span>&#10;  <span class="c-key">UPDATE</span> account_balances <span class="c-key">SET</span> balance = balance - <span class="c-num">100000</span>&#10;   <span class="c-key">WHERE</span> account_id = <span class="c-num">1001</span> <span class="c-key">AND</span> currency = <span class="c-str">'VND'</span> <span class="c-key">AND</span> balance &gt;= <span class="c-num">100000</span>;&#10;  <span class="c-key">UPDATE</span> account_balances <span class="c-key">SET</span> balance = balance + <span class="c-num">100000</span>&#10;   <span class="c-key">WHERE</span> account_id = <span class="c-num">1002</span> <span class="c-key">AND</span> currency = <span class="c-str">'VND'</span>;&#10;  <span class="c-key">INSERT INTO</span> ledger_entries (txn_id, account_id, amount, currency) <span class="c-key">VALUES</span>&#10;    (<span class="c-str">'6f1c...'</span>, <span class="c-num">1001</span>, -<span class="c-num">100000</span>, <span class="c-str">'VND'</span>),&#10;    (<span class="c-str">'6f1c...'</span>, <span class="c-num">1002</span>,  <span class="c-num">100000</span>, <span class="c-str">'VND'</span>);&#10;<span class="c-key">COMMIT</span>;&#10;&#10;<span class="c-com">-- Kiểm tra định kỳ: mọi giao dịch phải cân, và bảng số dư phải khớp sổ cái</span>&#10;<span class="c-key">SELECT</span> txn_id <span class="c-key">FROM</span> ledger_entries <span class="c-key">GROUP BY</span> txn_id <span class="c-key">HAVING</span> <span class="c-key">SUM</span>(amount) &lt;&gt; <span class="c-num">0</span>;   <span class="c-com">-- phải rỗng</span></code></pre>
         </div>
+        <p>Bảng <code>account_balances</code> giúp đọc số dư nhanh và chặn số dư âm (lệnh <code>UPDATE ... WHERE balance &gt;= ...</code> khoá dòng của A nên hai giao dịch không thể cùng trừ). Nhưng sổ cái mới là sự thật: số dư luôn kiểm chứng lại được bằng <code>SUM(amount)</code> của sổ cái.</p>
 
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Vì sao không dùng NUMERIC(float)</div>
-            <p><code>0.1 + 0.2</code> trong float = <code>0.30000000000000004</code>. Với 10 triệu giao dịch mỗi ngày, sai số tích luỹ thành tiền thật. Luôn dùng <strong>integer (đơn vị nhỏ nhất — đồng, xu)</strong> hoặc <strong>NUMERIC/DECIMAL chính xác</strong>. Không bao giờ dùng <code>FLOAT</code>/<code>DOUBLE</code> cho tiền. Và khi tính phí, làm tròn phải có quy tắc rõ ràng và ghi lại — "làm tròn xuống" và "làm tròn lên" tạo ra chênh lệch vài nghìn đồng/ngày có thể phát hiện được trong đối soát.</p>
+            <div class="callout-title">Vì sao không dùng float cho tiền</div>
+            <p>Với kiểu số thực dấu phẩy động (<code>float</code>, <code>double</code>), <code>0.1 + 0.2</code> ra <code>0.30000000000000004</code>, vì máy tính không biểu diễn chính xác được 0,1 ở hệ nhị phân. Qua hàng triệu giao dịch, sai số tích luỹ thành tiền thật. Luôn dùng <strong>số nguyên ở đơn vị nhỏ nhất</strong> (đồng, cent) hoặc kiểu <strong>số thập phân chính xác</strong> (<code>NUMERIC</code>/<code>DECIMAL</code>). Khi tính phí, quy tắc làm tròn phải rõ ràng và được ghi lại: làm tròn lên hay xuống có thể tạo chênh lệch vài nghìn đồng mỗi ngày, và đối soát sẽ phát hiện ra.</p>
           </div>
         </div>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 420" role="img" aria-label="Luồng thanh toán qua payment gateway với authorize capture và ba lớp chống trùng lặp">
+          <svg viewBox="0 0 760 436" role="img" aria-label="Luồng thanh toán: checkout gọi payment service, payment service gọi PSP để authorize và capture, PSP gửi webhook ngược lại, payment service ghi sổ cái; kèm ba lớp chống trùng lặp và đối soát">
             <defs>
               <marker id="m5i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
@@ -34,105 +41,123 @@ sectionId: "payment"
                 <path d="M0,0 L10,5 L0,10 z" fill="#10b981"/>
               </marker>
             </defs>
-            <rect x="16" y="24" width="120" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="76" y="46" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Checkout</text>
-            <text x="76" y="62" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">idem_key</text>
-            <text x="76" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">sinh 1 lần</text>
 
-            <rect x="162" y="24" width="130" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="227" y="46" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Payment svc</text>
-            <text x="227" y="62" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">dedupe + state machine</text>
-            <text x="227" y="74" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">PENDING→AUTH→CAP</text>
+            <rect x="16" y="36" width="130" height="60" rx="9" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="81" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Checkout</text>
+            <text x="81" y="78" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">sinh idem_key 1 lần</text>
 
-            <rect x="318" y="24" width="130" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="383" y="46" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">PSP gateway</text>
-            <text x="383" y="62" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Stripe / VNPay</text>
-            <text x="383" y="74" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">idempotent API</text>
+            <rect x="186" y="36" width="170" height="60" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="271" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Payment service</text>
+            <text x="271" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">chống trùng + state machine</text>
+            <text x="271" y="88" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#151515">PENDING→AUTHORIZED→CAPTURED</text>
 
-            <rect x="474" y="24" width="126" height="56" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="537" y="46" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Webhook</text>
-            <text x="537" y="62" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">có thể đến 2 lần</text>
-            <text x="537" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">có thể đến sai thứ tự</text>
+            <rect x="450" y="36" width="140" height="60" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="520" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">PSP</text>
+            <text x="520" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Stripe, VNPay, MoMo…</text>
 
-            <rect x="626" y="24" width="122" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="687" y="46" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Ledger</text>
-            <text x="687" y="62" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">double-entry</text>
-            <text x="687" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#10b981">append-only</text>
+            <rect x="620" y="36" width="124" height="60" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="682" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Ledger</text>
+            <text x="682" y="78" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">chỉ thêm, không sửa</text>
 
-            <path d="M136,52 L160,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5i)"/>
-            <path d="M292,52 L316,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5i)"/>
-            <path d="M448,52 L472,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5i)"/>
-            <path d="M600,52 L624,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5i)"/>
+            <path d="M146,66 L184,66" stroke="#505a68" stroke-width="2" marker-end="url(#m5i)"/>
+            <path d="M356,54 L448,54" stroke="#505a68" stroke-width="2" marker-end="url(#m5i)"/>
+            <text x="402" y="48" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" font-weight="700" fill="#151515">authorize / capture</text>
+            <path d="M450,80 L358,80" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m5i)"/>
+            <text x="402" y="94" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" font-weight="700" fill="#7c3aed">webhook</text>
+            <path d="M271,36 C271,20 682,20 682,34" fill="none" stroke="#10b981" stroke-width="2" marker-end="url(#m5ig)"/>
+            <text x="476" y="13" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#10b981">ghi bút toán khi tiền đã được capture</text>
 
-            <rect x="16" y="112" width="360" height="112" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="136" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Authorize → Capture (không charge ngay)</text>
-            <text x="34" y="158" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">1. AUTHORIZE: giữ tiền trên thẻ, chưa trừ.</text>
-            <text x="34" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">   Hết hạn sau 7 ngày → tự huỷ.</text>
-            <text x="34" y="192" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">2. Làm mọi bước khác (kho, ship, fraud check).</text>
-            <text x="34" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">3. CAPTURE: chỉ khi mọi thứ xong. Không cần refund.</text>
+            <rect x="16" y="124" width="360" height="112" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="148" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Authorize rồi mới Capture</text>
+            <text x="34" y="170" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">1. AUTHORIZE: giữ tiền trên thẻ, chưa trừ thật.</text>
+            <text x="48" y="186" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Hết hạn sau vài ngày (thường ~7 ngày) thì tự huỷ.</text>
+            <text x="34" y="204" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">2. Làm các bước khác: giữ hàng, kiểm tra gian lận.</text>
+            <text x="34" y="222" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">3. CAPTURE khi mọi thứ ổn; lỗi thì chỉ cần huỷ giữ (void).</text>
 
-            <rect x="392" y="112" width="356" height="112" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="410" y="136" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Webhook phải được coi là không tin cậy</text>
-            <text x="410" y="158" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">• Verify signature (HMAC với secret)</text>
-            <text x="410" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">• Idempotent theo event_id (lưu đã xử lý)</text>
-            <text x="410" y="190" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">• Không tin thứ tự — kiểm tra state machine</text>
-            <text x="410" y="208" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">• Luôn có job hỏi lại PSP (poll) làm lưới an toàn</text>
+            <rect x="392" y="124" width="352" height="112" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="410" y="148" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Webhook phải coi là không tin cậy</text>
+            <text x="410" y="170" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">• Kiểm tra chữ ký (HMAC với khoá bí mật)</text>
+            <text x="410" y="186" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">• Idempotent theo event_id: có thể đến 2 lần</text>
+            <text x="410" y="204" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">• Có thể đến sai thứ tự: kiểm tra state machine</text>
+            <text x="410" y="222" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">• Luôn có job hỏi lại PSP (poll) làm lưới an toàn</text>
 
-            <rect x="16" y="240" width="732" height="76" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="264" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Ba lớp chống trùng lặp — phải có cả ba</text>
-            <text x="34" y="286" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">1. idempotency_key có UNIQUE trong DB   2. PSP nhận idempotency-key header   3. UNIQUE (order_id, kind) trên ledger</text>
-            <text x="34" y="306" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Lớp 1 chống retry từ client. Lớp 2 chống retry tới PSP. Lớp 3 là lưới cuối: DB từ chối bút toán thứ hai cho cùng order.</text>
+            <rect x="16" y="252" width="728" height="80" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Ba lớp chống trùng lặp — phải có cả ba</text>
+            <text x="34" y="296" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">1. idempotency key có UNIQUE trong database: chống client gửi lại (bài 4.6).</text>
+            <text x="34" y="310" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">2. Gửi kèm idempotency key khi gọi PSP: chống chính mình gọi PSP hai lần.</text>
+            <text x="34" y="324" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">3. UNIQUE (payment_id, loại bút toán) trong sổ cái: lưới cuối, database từ chối bút toán thứ hai.</text>
 
-            <rect x="16" y="332" width="732" height="76" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="356" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Đối soát (reconciliation) — phần không ai muốn làm nhưng bắt buộc</text>
-            <text x="34" y="378" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Mỗi ngày: tải settlement report từ PSP → so với ledger nội bộ → tìm 4 loại lệch:</text>
-            <text x="34" y="396" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">(a) ta có, PSP không có (b) PSP có, ta không có (c) số tiền lệch (d) trạng thái lệch. Mọi lệch phải có owner và SLA xử lý.</text>
+            <rect x="16" y="348" width="728" height="76" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="372" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Đối soát (reconciliation) — việc không ai thích nhưng bắt buộc</text>
+            <text x="34" y="392" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Mỗi ngày: tải báo cáo quyết toán từ PSP → so với sổ cái nội bộ → tìm 4 loại lệch:</text>
+            <text x="34" y="410" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">(a) ta có, PSP không có; (b) PSP có, ta không có; (c) lệch số tiền; (d) lệch trạng thái. Mỗi lệch phải có người phụ trách xử lý.</text>
           </svg>
-          <div class="diagram-cap">Hình 5.9 — Thanh toán: ba lớp idempotency + đối soát hằng ngày, không có lớp nào thay thế được lớp khác</div>
+          <div class="diagram-cap">Hình 5.9 — Thanh toán: ba lớp chống trùng lặp và đối soát hằng ngày; không lớp nào thay thế được lớp khác</div>
         </div>
 
-        <h3>State machine — không cho phép chuyển trạng thái sai</h3>
+        <h3>State machine — chặn chuyển trạng thái sai</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Từ</th><th>Được chuyển tới</th><th>Không được</th></tr></thead>
             <tbody>
-              <tr><td><code>PENDING</code></td><td><code>AUTHORIZED</code>, <code>FAILED</code>, <code>CANCELLED</code></td><td><code>CAPTURED</code> (chưa authorize)</td></tr>
+              <tr><td><code>PENDING</code></td><td><code>AUTHORIZED</code>, <code>FAILED</code>, <code>CANCELLED</code></td><td><code>CAPTURED</code> (chưa giữ tiền)</td></tr>
               <tr><td><code>AUTHORIZED</code></td><td><code>CAPTURED</code>, <code>VOIDED</code>, <code>EXPIRED</code></td><td><code>FAILED</code> (đã giữ tiền rồi)</td></tr>
-              <tr><td><code>CAPTURED</code></td><td><code>REFUNDED</code>, <code>PARTIALLY_REFUNDED</code></td><td><code>CANCELLED</code> (đã trừ tiền, chỉ refund được)</td></tr>
-              <tr><td><code>REFUNDED</code></td><td>— (trạng thái cuối)</td><td>Mọi thứ</td></tr>
+              <tr><td><code>CAPTURED</code></td><td><code>REFUNDED</code>, <code>PARTIALLY_REFUNDED</code></td><td><code>CANCELLED</code> (đã trừ tiền, chỉ hoàn được)</td></tr>
+              <tr><td><code>REFUNDED</code></td><td>Không đâu cả (trạng thái cuối)</td><td>Mọi trạng thái khác</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Implement bằng <code>UPDATE payments SET status='CAPTURED' WHERE id=? AND status='AUTHORIZED'</code> — kiểm tra <code>rowsAffected == 1</code>. Nếu 0, nghĩa là đã có ai chuyển trạng thái khác, không thực hiện capture. Đây là <span class="kw">optimistic concurrency control</span> — đơn giản và đúng, không cần lock.</p>
+        <p>Cài đặt bằng một lệnh có điều kiện: <code>UPDATE payments SET status='CAPTURED' WHERE id=? AND status='AUTHORIZED'</code>, rồi kiểm tra số dòng bị ảnh hưởng. Bằng 0 nghĩa là trạng thái đã bị chuyển sang thứ khác (ví dụ webhook đến trước), thì không capture nữa. Đây là <span class="kw">optimistic concurrency control</span>: đơn giản, đúng, không cần lock phân tán (bài 4.7).</p>
 
         <div class="callout callout-danger">
-          <div class="callout-ico">!</div>
+          <div class="callout-ico">✕</div>
           <div class="callout-body">
-            <div class="callout-title">Ba câu hỏi phỏng vấn về payment mà nhiều người trượt</div>
-            <p><strong>1. "Nếu webhook không đến thì sao?"</strong> — Luôn có job polling đối chiếu với PSP. Webhook là tối ưu, poll là bảo đảm. Không có job đó thì đơn treo vĩnh viễn. <strong>2. "Refund một phần thì ledger ghi thế nào?"</strong> — Ghi bút toán mới, không sửa bút toán cũ. <code>REFUNDED</code> là trạng thái dẫn xuất từ tổng số tiền đã hoàn, không phải một cột bị UPDATE. <strong>3. "Làm sao biết hệ thống không tạo ra tiền?"</strong> — Job kiểm tra: với mỗi <code>txn_id</code>, <code>SUM(amount) = 0</code>; và tổng số dư mọi account = 0 (vì tiền luôn chuyển từ đâu đó). Nếu khác 0, có bug hoặc gian lận. Đây là invariant có thể kiểm tra liên tục, và chính là giá trị lớn nhất của double-entry ledger.</p>
+            <div class="callout-title">Ba câu hỏi về payment mà nhiều người trượt</div>
+            <ol class="list-num">
+              <li><strong>"Nếu webhook không đến thì sao?"</strong> Luôn có job định kỳ hỏi lại PSP về các giao dịch còn treo. Webhook giúp nhanh, polling mới là bảo đảm; không có job đó thì đơn treo mãi.</li>
+              <li><strong>"Hoàn tiền một phần thì sổ cái ghi thế nào?"</strong> Ghi thêm bút toán mới, không sửa bút toán cũ. Trạng thái "đã hoàn" được suy ra từ tổng tiền đã hoàn, không phải một cột bị ghi đè.</li>
+              <li><strong>"Làm sao biết hệ thống không tự sinh ra tiền?"</strong> Job kiểm tra: mỗi <code>txn_id</code> có <code>SUM(amount) = 0</code>; và tổng số dư của mọi tài khoản, tính cả các tài khoản hệ thống đại diện cho tiền vào và ra khỏi hệ thống (như "tiền gửi từ ngân hàng"), luôn bằng 0. Khác 0 là có bug hoặc gian lận. Đây là bất biến kiểm tra được liên tục, và chính là giá trị lớn nhất của sổ cái kép.</li>
+            </ol>
           </div>
         </div>
 
-        <h3>Ước lượng, điểm nghẽn & quyết định gây tranh cãi</h3>
+        <h3>Ước lượng và điểm nghẽn thật</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Thông số</th><th>Giá trị</th><th>Cách tính</th></tr></thead>
             <tbody>
-              <tr><td>Giao dịch/ngày</td><td>10 triệu</td><td>Một sàn thương mại điện tử lớn</td></tr>
-              <tr><td>TPS trung bình</td><td>~116/s</td><td>10⁷ / 86.400</td></tr>
-              <tr><td>TPS đỉnh (flash sale)</td><td><strong>~2.000/s</strong></td><td>17× trung bình — đây là con số phải thiết kế</td></tr>
-              <tr><td>Bút toán mỗi giao dịch</td><td>2 dòng (double-entry)</td><td>Nợ một tài khoản, có một tài khoản</td></tr>
-              <tr><td>Bút toán/ngày</td><td>20 triệu dòng</td><td>Tăng mãi, không bao giờ xoá</td></tr>
-              <tr><td>Yêu cầu nhất quán</td><td>strong, không eventual</td><td>Không được để số dư âm dù chỉ 1ms</td></tr>
-              <tr><td>Ngân sách độ trễ</td><td>&lt; 2s toàn luồng</td><td>Bao gồm cả gọi PSP bên ngoài (thường 300–800ms)</td></tr>
+              <tr><td>Giao dịch mỗi ngày</td><td>10 triệu</td><td>Một sàn thương mại điện tử lớn</td></tr>
+              <tr><td>Giao dịch mỗi giây, trung bình</td><td>~116/s</td><td>10⁷ / 86.400</td></tr>
+              <tr><td>Cao điểm (flash sale)</td><td><strong>~2.000/s</strong></td><td>Gấp khoảng 17 lần trung bình; đây là con số phải thiết kế cho</td></tr>
+              <tr><td>Bút toán mỗi ngày</td><td>20 triệu dòng trở lên</td><td>Ít nhất 2 dòng mỗi giao dịch; tăng mãi, không bao giờ xoá</td></tr>
+              <tr><td>Yêu cầu nhất quán</td><td>Mạnh, không chấp nhận eventual</td><td>Số dư không được âm dù chỉ trong 1&nbsp;ms</td></tr>
+              <tr><td>Ngân sách độ trễ</td><td>Dưới 2 giây cả luồng</td><td>Tính cả thời gian gọi PSP bên ngoài (thường 300–800&nbsp;ms)</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Điểm nghẽn không phải throughput mà là <span class="kw-r">việc giữ tính đúng đắn dưới tải đỉnh</span>. 2.000 TPS với ràng buộc "không được âm số dư" nghĩa là mọi giao dịch trên cùng một tài khoản phải tuần tự hoá. Một flash sale tập trung vào vài tài khoản (ví dụ tài khoản của sàn) sẽ tạo ra tranh chấp khoá cực nặng. Giải pháp: <strong>tách tài khoản tổng thành nhiều tài khoản con</strong> (shard theo <code>txn_id</code>), rồi job cuối ngày gộp lại; tính đúng đắn giữ được vì tổng vẫn cân, mà không ai phải chờ khoá của người khác.</p>
+        <p>Điểm nghẽn không phải số giao dịch mỗi giây mà là <span class="kw-r">giữ đúng đắn khi tải dồn vào một chỗ</span>. Ràng buộc "số dư không âm" buộc mọi giao dịch trên cùng một tài khoản phải chạy lần lượt, vì chúng tranh nhau khoá một dòng. Flash sale dồn hàng nghìn giao dịch mỗi giây vào vài tài khoản của sàn, thành điểm tranh chấp khoá rất nặng. Giải pháp: <strong>chia tài khoản đó thành nhiều tài khoản con</strong> (ví dụ 64 tài khoản, chọn theo hash của <code>txn_id</code>), cuối ngày gộp lại. Sổ cái vẫn cân, và không giao dịch nào phải chờ khoá của giao dịch khác.</p>
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Quyết định gây tranh cãi: gọi PSP đồng bộ trong request hay bất đồng bộ?</div>
-            <p><strong>Đồng bộ:</strong> người dùng bấm "Thanh toán" và chờ; kết quả trả về ngay, trải nghiệm rõ ràng. Nhưng PSP chậm hoặc timeout là request treo, và bạn không biết giao dịch đã thành công hay chưa — trạng thái mơ hồ nguy hiểm nhất trong thanh toán. <strong>Bất đồng bộ:</strong> ghi giao dịch ở trạng thái <code>PENDING</code>, trả về ngay, PSP gọi webhook hoặc bạn poll để cập nhật. Người dùng thấy "đang xử lý" — nhưng hệ thống không bao giờ rơi vào trạng thái mơ hồ, vì mọi chuyển trạng thái đều có bản ghi. <strong>Thực tế:</strong> đồng bộ cho thẻ (kết quả trong 2s), bất đồng bộ cho chuyển khoản/ví (có thể mất phút). Nói được rằng "trạng thái mơ hồ là kẻ thù, không phải độ trễ" là điểm quyết định của bài này.</p>
+            <ul class="list-bullet">
+              <li><strong>Đồng bộ</strong>: người dùng bấm "Thanh toán" rồi chờ, có kết quả ngay. Nhưng PSP chậm hoặc timeout thì request treo, và bạn <em>không biết</em> giao dịch đã thành công hay chưa: trạng thái mơ hồ, nguy hiểm nhất trong thanh toán.</li>
+              <li><strong>Bất đồng bộ</strong>: ghi giao dịch ở trạng thái <code>PENDING</code>, trả về ngay; webhook hoặc polling cập nhật sau. Người dùng thấy "đang xử lý", nhưng hệ thống không bao giờ rơi vào trạng thái mơ hồ, vì mọi bước chuyển đều có bản ghi.</li>
+              <li><strong>Thực tế</strong>: thường gọi đồng bộ cho thẻ (có kết quả trong vài giây), bất đồng bộ cho chuyển khoản và ví điện tử (có thể mất vài phút). Kể cả khi gọi đồng bộ, giao dịch vẫn được ghi <code>PENDING</code> trước khi gọi, để timeout thì còn biết đường hỏi lại.</li>
+            </ul>
+            <p>Nói được rằng "kẻ thù là trạng thái mơ hồ, không phải độ trễ" là điểm quyết định của bài này.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Sổ cái kép, chỉ thêm không sửa: mỗi giao dịch có các bút toán cộng lại bằng 0; tiền lưu bằng số nguyên hoặc số thập phân chính xác.</li>
+              <li>State machine với UPDATE có điều kiện; authorize trước, capture sau.</li>
+              <li>Ba lớp chống trùng lặp; webhook không tin cậy nên luôn có job hỏi lại PSP; đối soát hằng ngày.</li>
+              <li>Ghi PENDING trước khi gọi PSP; tài khoản nóng thì chia thành nhiều tài khoản con.</li>
+            </ul>
           </div>
         </div>

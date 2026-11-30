@@ -1,24 +1,29 @@
 ---
 title: "News Feed — fan-out và nghịch lý celebrity"
-description: "Đây là bài toán được hỏi nhiều nhất ở các công ty mạng xã hội, và câu trả lời đúng không phải \"chọn fan-out on write hay fan-out on read\" mà là hybrid với ngưỡng cụ thể."
+description: "Thiết kế trang news feed kiểu Twitter. Câu trả lời đúng không phải \"chọn fan-out on write hay fan-out on read\", mà là kết hợp cả hai với một ngưỡng cụ thể, và giải thích được vì sao bằng số liệu."
 module: 5
 order: 4
 num: "5.4"
 sectionId: "news-feed"
 ---
-<p>Đây là bài toán được hỏi nhiều nhất ở các công ty mạng xã hội, và câu trả lời đúng <span class="kw">không phải</span> "chọn fan-out on write hay fan-out on read" mà là <span class="kw-y">hybrid với ngưỡng cụ thể</span>.</p>
+<p><span class="kw">News feed</span> là danh sách bài đăng mới của những người bạn theo dõi, thứ bạn thấy ngay khi mở Facebook, X (Twitter) hay Instagram. Đây là bài toán được hỏi rất nhiều ở các công ty mạng xã hội. Câu trả lời đúng <span class="kw">không phải</span> "chọn fan-out on write hay fan-out on read", mà là <span class="kw-y">kết hợp cả hai với một ngưỡng cụ thể</span>.</p>
+        <p>Hai cách cơ bản để dựng feed:</p>
+        <ul class="list-bullet">
+          <li><strong>Fan-out on write</strong> (còn gọi là push, "đẩy khi ghi"): khi A đăng bài, hệ thống chép ngay ID bài đó vào "hộp thư feed" của từng người theo dõi A. Khi mở app, mỗi người chỉ cần đọc hộp thư của mình. Giống người đưa thư bỏ báo vào từng hộp thư nhà.</li>
+          <li><strong>Fan-out on read</strong> (còn gọi là pull, "kéo khi đọc"): đăng bài chỉ lưu vào trang của chính tác giả. Khi mở app, hệ thống đi gom bài mới từ tất cả những người bạn theo dõi rồi sắp xếp. Giống tự đi tới từng sạp báo để mua.</li>
+        </ul>
 
-        <h3>Yêu cầu & ước lượng (Twitter-like)</h3>
+        <h3>Yêu cầu và ước lượng (kiểu Twitter)</h3>
+        <p>Dùng cùng số liệu với bài 1.3:</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Thông số</th><th>Giá trị</th><th>Hệ quả</th></tr></thead>
+            <thead><tr><th>Thông số</th><th>Giá trị</th><th>Cách tính và hệ quả</th></tr></thead>
             <tbody>
-              <tr><td>DAU</td><td>150 triệu</td><td>—</td></tr>
-              <tr><td>Tweet/ngày</td><td>500 triệu</td><td>~5.800 tweet/s trung bình</td></tr>
-              <tr><td>Peak QPS</td><td>~7.000/s</td><td>Tính bằng 2× trung bình + dư địa</td></tr>
-              <tr><td>Feed load</td><td>~300.000/s</td><td>Mỗi user mở app 5–10 lần/ngày</td></tr>
-              <tr><td>Follower trung bình</td><td>~200</td><td>Fan-out on write = 200 write/tweet</td></tr>
-              <tr><td>Celebrity</td><td>50 triệu follower</td><td><span class="kw-r">Fan-out on write = 50M write cho 1 tweet</span></td></tr>
+              <tr><td>Người dùng hoạt động mỗi ngày (DAU)</td><td>150 triệu</td><td>Đề bài cho</td></tr>
+              <tr><td>Bài đăng</td><td>~3.500/s, cao điểm ~7.000/s</td><td>150 triệu × 2 bài / 86.400 giây</td></tr>
+              <tr><td>Lượt tải feed</td><td>~17.000/s, cao điểm ~35.000/s</td><td>150 triệu × 10 lần mở app / 86.400 giây</td></tr>
+              <tr><td>Số follower trung bình</td><td>~200</td><td>Fan-out on write: một bài = 200 lần ghi</td></tr>
+              <tr><td>Celebrity</td><td>50 triệu follower</td><td><span class="kw-r">Fan-out on write: một bài = 50 triệu lần ghi</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -26,128 +31,158 @@ sectionId: "news-feed"
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
-            <div class="callout-title">Tính toán quyết định</div>
-            <p>Fan-out on write thuần: 5.800 tweet/s × 200 follower = <strong>1,16 triệu write/s</strong>. Với Redis, mỗi write là 1 <code>ZADD</code> — khả thi về mặt kỹ thuật nhưng tốn. Nhưng nếu một celebrity tweet, một tweet tạo ra 50 triệu write. Ở 7.000 QPS tweet, nếu 1% là celebrity (70 tweet/s), riêng phần này là <strong>3,5 tỷ write/s</strong> — bất khả thi. Đó chính là lý do phải hybrid.</p>
+            <div class="callout-title">Phép tính quyết định thiết kế</div>
+            <ul class="list-bullet">
+              <li><strong>Chỉ dùng push</strong>: 3.500 bài/s × 200 follower = <strong>700.000 lần ghi/s</strong>, cao điểm 1,4 triệu. Mỗi lần ghi là một lệnh <code>ZADD</code> vào Redis: làm được, tuy tốn. Nhưng chỉ <em>một</em> bài của tài khoản 50 triệu follower đã là 50 triệu lần ghi. Dù hệ thống ghi được 1 triệu lần/giây, bài đó cần gần một phút mới tới hết follower, trong lúc hàng đợi của mọi người khác bị dồn lại.</li>
+              <li><strong>Chỉ dùng pull</strong>: mỗi lần tải feed phải đọc bài của 200 người, có thể nằm ở 200 shard khác nhau: 35.000 × 200 = <strong>7 triệu truy vấn/s</strong> lúc cao điểm, và rất khó trả lời trong vài trăm ms.</li>
+            </ul>
+            <p>Mỗi cách đều có một trường hợp làm nó sụp. Đó là lý do phải kết hợp.</p>
           </div>
         </div>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 420" role="img" aria-label="Kiến trúc news feed hybrid với fan-out on write cho user thường và fan-out on read cho celebrity">
+          <svg viewBox="0 0 760 420" role="img" aria-label="Kiến trúc news feed kết hợp: tác giả thường dùng fan-out on write vào feed cache, celebrity chỉ ghi vào timeline riêng, feed service gộp hai nguồn khi đọc">
             <defs>
               <marker id="m5d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
-              <marker id="m5dg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#10b981"/>
-              </marker>
             </defs>
-            <rect x="16" y="24" width="130" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="81" y="48" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Post service</text>
-            <text x="81" y="66" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">POST /tweets</text>
 
-            <rect x="172" y="24" width="140" height="56" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="242" y="46" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Phân loại</text>
-            <text x="242" y="62" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">followers &gt; 10k?</text>
-            <text x="242" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">(ngưỡng cấu hình)</text>
+            <rect x="16" y="48" width="130" height="52" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="81" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Post service</text>
+            <text x="81" y="86" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">POST /tweets</text>
 
-            <rect x="338" y="24" width="150" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="413" y="44" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">User thường →</text>
-            <text x="413" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">fan-out on write</text>
-            <text x="413" y="72" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#10b981">≈ 1,16M write/s</text>
+            <rect x="176" y="40" width="170" height="68" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="261" y="62" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Phân loại tác giả</text>
+            <text x="261" y="80" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">followers &gt; ngưỡng?</text>
+            <text x="261" y="96" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">(ví dụ 10.000, tự cấu hình)</text>
+            <path d="M146,74 L174,74" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
 
-            <rect x="514" y="24" width="130" height="56" rx="8" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="579" y="44" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Chỉ ghi post</text>
-            <text x="579" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">vào timeline của</text>
-            <text x="579" y="72" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">chính tác giả</text>
+            <rect x="420" y="16" width="300" height="52" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="570" y="37" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Celebrity: không fan-out</text>
+            <text x="570" y="55" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">chỉ ghi vào timeline của chính tác giả</text>
 
-            <rect x="670" y="24" width="78" height="56" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="709" y="48" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="800" fill="#151515">Celebrity</text>
-            <text x="709" y="64" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">fan-out</text>
-            <text x="709" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">on read</text>
+            <rect x="420" y="80" width="300" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="570" y="99" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">User thường: fan-out on write</text>
+            <text x="570" y="115" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">Kafka → worker → ZADD feed:&#123;follower&#125;</text>
+            <text x="570" y="129" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">~700.000 lần ghi/s, cao điểm 1,4 triệu</text>
 
-            <path d="M146,52 L170,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
-            <path d="M312,52 L336,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
-            <path d="M488,52 L512,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
-            <path d="M644,52 L668,52" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
+            <path d="M346,60 L418,42" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
+            <text x="378" y="42" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#7c3aed">có</text>
+            <path d="M346,88 L418,108" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
+            <text x="378" y="114" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#10b981">không</text>
 
-            <rect x="16" y="112" width="360" height="120" rx="9" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">WRITE PATH (user thường)</text>
-            <text x="34" y="156" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">tweet → Kafka → fanout worker</text>
-            <text x="34" y="174" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">  → lấy follower list (cache)</text>
-            <text x="34" y="192" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">  → ZADD feed:&#123;user_id&#125; score=ts</text>
-            <text x="34" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Bảng feeds shard theo user_id (người nhận)</text>
-            <text x="34" y="226" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Giới hạn 800 entry/user (ZREMRANGEBYRANK)</text>
+            <rect x="420" y="156" width="300" height="48" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="570" y="176" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Feed cache (Redis ZSET mỗi user)</text>
+            <text x="570" y="194" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">tối đa 800 tweet_id gần nhất, đã push sẵn</text>
+            <path d="M570,136 L570,154" stroke="#10b981" stroke-width="2" marker-end="url(#m5d)"/>
 
-            <rect x="396" y="112" width="352" height="120" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="414" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">READ PATH (hybrid merge)</text>
-            <text x="414" y="156" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">1. Đọc feed đã push sẵn: ZREVRANGE (1 query)</text>
-            <text x="414" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">2. Lấy danh sách celebrity đã follow (cache)</text>
-            <text x="414" y="192" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">3. Query timeline của họ (thường 10–50 người)</text>
-            <text x="414" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">4. Merge theo timestamp, cắt top 20</text>
-            <text x="414" y="226" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Bước 4 làm ở service, không ở client</text>
+            <rect x="420" y="214" width="300" height="48" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="570" y="234" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Timeline của celebrity</text>
+            <text x="570" y="252" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">bài của chính tác giả, sắp theo thời gian</text>
+            <path d="M720,42 L742,42 L742,238 L724,238" fill="none" stroke="#7c3aed" stroke-width="2" marker-end="url(#m5d)"/>
 
-            <rect x="16" y="252" width="728" height="72" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="276" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Vì sao merge ở read không quá tệ</text>
-            <text x="34" y="296" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Một user follow ~200 người, trong đó chỉ ~10–50 là celebrity (vượt ngưỡng). Đọc 50 timeline riêng lẻ song song mất ~50ms; phần lớn feed đã có sẵn trong 1 query. Nếu user follow 5.000 người và 1.000 là celebrity → hạ ngưỡng hoặc pre-compute feed nền cho user đó.</text>
-            <text x="34" y="314" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#8b95a3">Ngưỡng thực tế Twitter dùng: ~10.000 follower. Dưới ngưỡng = push, trên = pull.</text>
+            <rect x="16" y="180" width="110" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="71" y="204" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Người dùng</text>
+            <text x="71" y="220" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">mở app</text>
+            <path d="M126,208 L158,208" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
 
-            <rect x="16" y="340" width="728" height="66" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="364" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Ba chi tiết hay bị bỏ sót</text>
-            <text x="34" y="384" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68"><strong>1.</strong> User mới follow → phải backfill feed (hoặc chấp nhận feed trống, đọc on read cho tới khi worker chạy). <strong>2.</strong> Unfollow → phải xoá entry (hoặc lọc khi đọc).</text>
-            <text x="34" y="400" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68"><strong>3.</strong> Ranking (không phải chỉ thời gian) → cần ML scoring, không thể pre-compute hoàn toàn.</text>
+            <rect x="160" y="156" width="200" height="106" rx="8" fill="#ffffff" stroke="#151515" stroke-width="2"/>
+            <text x="260" y="176" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Feed service</text>
+            <text x="174" y="196" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">① đọc feed đã push sẵn (1 lệnh)</text>
+            <text x="174" y="212" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#505a68">② đọc timeline celebrity, song song</text>
+            <text x="174" y="230" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#151515">③ gộp theo thời gian, lấy top 20,</text>
+            <text x="174" y="246" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" fill="#151515">lấy nội dung bài từ cache tweets</text>
+            <path d="M360,180 L418,180" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
+            <text x="389" y="174" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">①</text>
+            <path d="M360,238 L418,238" stroke="#505a68" stroke-width="2" marker-end="url(#m5d)"/>
+            <text x="389" y="232" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">②</text>
+
+            <rect x="16" y="282" width="352" height="124" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="304" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Vì sao gộp khi đọc không quá tệ</text>
+            <text x="34" y="326" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Mỗi người theo dõi khoảng 200 tài khoản, chỉ vài</text>
+            <text x="34" y="342" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">chục trong đó vượt ngưỡng. Đọc vài chục timeline</text>
+            <text x="34" y="358" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">song song mất cỡ vài chục ms, còn phần lớn feed</text>
+            <text x="34" y="374" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">đã nằm sẵn trong một lệnh đọc Redis.</text>
+            <text x="34" y="394" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Không có ngưỡng chuẩn: tự đặt và đo, ví dụ 10.000.</text>
+
+            <rect x="384" y="282" width="360" height="124" rx="9" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="402" y="304" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Ba chi tiết hay bị bỏ sót</text>
+            <text x="402" y="326" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">1. Vừa follow ai đó: bù (backfill) bài cũ của họ vào</text>
+            <text x="414" y="342" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">feed, hoặc chấp nhận feed thiếu một lúc.</text>
+            <text x="402" y="358" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">2. Unfollow: xoá các entry, hoặc lọc bỏ khi đọc.</text>
+            <text x="402" y="374" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">3. Feed có xếp hạng: phải chấm điểm khi đọc,</text>
+            <text x="414" y="390" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">không tính trước hoàn toàn được.</text>
           </svg>
-          <div class="diagram-cap">Hình 5.4 — Hybrid fan-out: 99% user đi đường nhanh, 1% celebrity đi đường riêng</div>
+          <div class="diagram-cap">Hình 5.4 — Kết hợp: đa số tác giả đi đường fan-out on write, số ít celebrity chỉ ghi vào timeline riêng, feed service gộp hai nguồn khi đọc</div>
         </div>
 
         <h3>Bảng dữ liệu</h3>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Bảng</th><th>Shard key</th><th>Nội dung</th><th>Truy cập</th></tr></thead>
+            <thead><tr><th>Bảng</th><th>Shard key</th><th>Nội dung</th><th>Cách truy cập</th></tr></thead>
             <tbody>
-              <tr><td><code>tweets</code></td><td><code>tweet_id</code></td><td>id, author_id, text, media, ts</td><td>Point lookup khi render</td></tr>
-              <tr><td><code>timeline</code></td><td><code>author_id</code></td><td>Tweet của một tác giả (cho celebrity path)</td><td>Range query theo ts</td></tr>
-              <tr><td><code>feeds</code></td><td><code>user_id</code> (người nhận)</td><td>ZSET tweet_id → score</td><td>1 query, đọc top 800</td></tr>
-              <tr><td><code>follows</code></td><td><code>follower_id</code></td><td>Danh sách người mình follow + phân loại</td><td>Cache trong Redis</td></tr>
-              <tr><td><code>followers</code></td><td><code>followee_id</code></td><td>Để fan-out worker biết đẩy cho ai</td><td>Batch đọc khi có tweet</td></tr>
+              <tr><td><code>tweets</code></td><td><code>tweet_id</code></td><td>id, author_id, nội dung, media, thời gian</td><td>Lấy theo id khi hiển thị (có cache)</td></tr>
+              <tr><td><code>timeline</code></td><td><code>author_id</code></td><td>Bài của một tác giả, dùng cho đường celebrity</td><td>Đọc theo khoảng thời gian</td></tr>
+              <tr><td><code>feeds</code></td><td><code>user_id</code> (người nhận)</td><td>Redis ZSET: tweet_id, điểm = thời gian</td><td>Một lệnh đọc top N</td></tr>
+              <tr><td><code>follows</code></td><td><code>follower_id</code></td><td>Những người mình theo dõi, đánh dấu ai là celebrity</td><td>Cache trong Redis</td></tr>
+              <tr><td><code>followers</code></td><td><code>followee_id</code></td><td>Những người theo dõi mình, để worker biết đẩy bài cho ai</td><td>Đọc theo lô khi có bài mới</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Ví dụ các lệnh Redis: worker chạy <code>ZADD feed:42 1764489600 tweet_987</code> để thêm bài vào feed của user 42, rồi <code>ZREMRANGEBYRANK feed:42 0 -801</code> để chỉ giữ 800 bài mới nhất. Khi đọc, <code>ZREVRANGE feed:42 0 19</code> lấy 20 bài mới nhất.</p>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
             <div class="callout-title">Feed không phải "SELECT * ORDER BY ts"</div>
-            <p>Nếu bạn trả lời "query tweets của 200 người mình follow rồi sort", bạn đang thiết kế fan-out on read thuần cho <em>mọi</em> user: 200 shard query mỗi lần load feed, 300.000 feed load/s → 60 triệu query/s. Không khả thi. Điểm mấu chốt là <strong>pre-compute cho số đông, compute on read cho số ít</strong>. Và luôn nêu: "Feed được giới hạn 800 entry, cắt bằng ZREMRANGEBYRANK — không giữ vô hạn vì user không bao giờ cuộn quá 800 bài."</p>
+            <p>Nếu bạn trả lời "lấy bài của 200 người mình theo dõi rồi sắp xếp", bạn đang dùng pull cho <em>mọi</em> người dùng: 7 triệu truy vấn/s lúc cao điểm như đã tính. Điểm mấu chốt là <strong>tính sẵn cho số đông, tính khi đọc cho số ít</strong>. Và nên nói thêm: "Feed chỉ giữ 800 bài gần nhất, cắt bằng <code>ZREMRANGEBYRANK</code>; người dùng gần như không bao giờ cuộn quá 800 bài, cuộn quá thì lấy từ database."</p>
           </div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Nếu được hỏi thêm về ranking</div>
-            <p>"Với feed theo trình tự thời gian, pre-compute hoạt động tốt. Với feed có ranking (ML score), tôi vẫn pre-compute <em>tập ứng viên</em> (top 500 theo thời gian + engagement signal), rồi chấm điểm ở read-time bằng một model nhẹ. Không chấm điểm 800 bài cho mỗi request — quá đắt ở 300k QPS. Cách thực tế hơn: pre-compute score theo batch mỗi 5 phút cho các user active, và read-time chỉ re-rank top 50."</p>
+            <div class="callout-title">Nếu được hỏi thêm về xếp hạng (ranking)</div>
+            <p>"Với feed theo thời gian, tính sẵn hoạt động tốt. Với feed xếp hạng bằng mô hình ML, tôi vẫn tính sẵn <em>tập ứng viên</em> (vài trăm bài theo thời gian và tín hiệu tương tác), rồi chấm điểm khi đọc bằng một mô hình nhẹ. Không chấm lại cả 800 bài cho mỗi request, quá đắt ở 35.000 lượt tải/s. Thực tế hơn: chấm điểm theo lô mỗi vài phút cho người dùng đang hoạt động, khi đọc chỉ xếp lại top 50."</p>
           </div>
         </div>
 
-        <h3>Điểm nghẽn thật & quyết định gây tranh cãi</h3>
+        <h3>Ước lượng bộ nhớ và điểm nghẽn thật</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Thông số</th><th>Giá trị</th><th>Cách tính</th></tr></thead>
             <tbody>
-              <tr><td>DAU</td><td>150 triệu</td><td>Bài toán Twitter-like</td></tr>
-              <tr><td>Đọc feed</td><td>~17.400/s trung bình, <strong>~50.000/s đỉnh</strong></td><td>150M × 10 lần/ngày / 86.400 ≈ 17.361; đỉnh ×3</td></tr>
-              <tr><td>Ghi tweet</td><td>~3.500/s trung bình, ~7.000/s đỉnh</td><td>300M tweet/ngày / 86.400</td></tr>
-              <tr><td>Fan-out khi push</td><td>7.000 × 200 follower = <strong>1,4 triệu write/s</strong></td><td>Đây là con số làm push-only bất khả thi</td></tr>
-              <tr><td>Cache feed</td><td>150M × 800 entry × 8 byte ≈ <strong>960 GB</strong></td><td>Chỉ giữ 800 post id gần nhất, không giữ nội dung</td></tr>
-              <tr><td>Số node cache</td><td>~20 node 64 GB</td><td>960 GB / 48 GB dùng được</td></tr>
+              <tr><td>Fan-out khi push</td><td>7.000 × 200 = <strong>1,4 triệu lần ghi/s</strong> lúc cao điểm</td><td>Con số khiến "chỉ push" rất đắt, và không chịu nổi celebrity</td></tr>
+              <tr><td>Feed cache, chỉ tính ID</td><td>150 triệu × 800 × 8 byte ≈ <strong>960 GB</strong></td><td>Chỉ lưu tweet_id, không lưu nội dung</td></tr>
+              <tr><td>Feed cache thực tế</td><td>Vài TB</td><td>Mỗi phần tử ZSET của Redis tốn thêm vài chục byte overhead; vì vậy thường chỉ giữ feed cho người dùng hoạt động trong 30 ngày gần nhất</td></tr>
+              <tr><td>Số node cache</td><td>Vài chục node</td><td>Ví dụ 3 TB / ~48 GB dùng được mỗi node 64 GB ≈ 60 node, chưa tính replica</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Điểm nghẽn là <span class="kw-r">fan-out write</span>, không phải read. 1,4 triệu write/s chỉ để đẩy tweet vào inbox của follower là nhiều hơn toàn bộ hạ tầng của phần lớn công ty. Vì vậy mọi thiết kế news feed thực tế đều là <strong>hybrid</strong>: push cho người dùng thường, pull cho celebrity, và merge hai nguồn khi đọc. Câu hỏi phỏng vấn thật là "ngưỡng nào thì chuyển từ push sang pull?" — câu trả lời thường dùng: follower &gt; 100.000, hoặc tỉ lệ fan-out write/read vượt một ngưỡng bạn tự đặt.</p>
+        <p>Điểm nghẽn là <span class="kw-r">lượng ghi khi fan-out</span>, không phải lượng đọc. Hơn một triệu lần ghi mỗi giây chỉ để chép ID bài vào feed của follower là lớn hơn toàn bộ hạ tầng của phần lớn công ty. Vì vậy thiết kế thực tế đều kết hợp: push cho tài khoản thường, pull cho tài khoản lớn, gộp hai nguồn khi đọc. Twitter là ví dụ nổi tiếng nhất của cách làm này. Câu hỏi phỏng vấn thật là "ngưỡng nào thì chuyển từ push sang pull?". Không có con số chuẩn: hãy đề xuất một ngưỡng (ví dụ 10.000 follower), giải thích bằng phép tính, và nói sẽ điều chỉnh theo số đo thực tế.</p>
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Quyết định gây tranh cãi: push, pull, hay hybrid?</div>
-            <p><strong>Push (fan-out on write):</strong> đọc cực nhanh — chỉ đọc danh sách id đã có sẵn, không join. Nhưng ghi rất đắt, và một user có 50 triệu follower tạo ra cơn bão write. <strong>Pull (fan-out on read):</strong> ghi rẻ, nhưng mỗi lần mở app phải merge feed của 500 người → 500 truy vấn hoặc một truy vấn cực nặng, không kịp SLA 200ms. <strong>Hybrid:</strong> push cho tài khoản thường, pull cho tài khoản lớn, merge ở tầng đọc — đây là cái Twitter, Instagram, Facebook đều dùng. Điểm cần nói rõ trong phỏng vấn: hybrid không miễn phí, nó chuyển độ phức tạp từ ghi sang <em>đọc</em> (phải merge hai nguồn và sắp xếp), và nó làm ranking khó hơn vì hai nguồn có thang điểm khác nhau.</p>
+            <div class="callout-title">Quyết định gây tranh cãi: push, pull hay kết hợp?</div>
+            <ul class="list-bullet">
+              <li><strong>Push</strong>: đọc cực nhanh, chỉ đọc danh sách ID có sẵn. Nhưng ghi rất đắt, và một tài khoản 50 triệu follower tạo ra cơn bão ghi. Còn lãng phí: bài được chép vào feed của cả những người cả tháng không mở app.</li>
+              <li><strong>Pull</strong>: ghi rẻ, nhưng mỗi lần mở app phải gom bài từ 200 người, rất khó đạt độ trễ vài trăm ms.</li>
+              <li><strong>Kết hợp</strong>: push cho tài khoản thường, pull cho tài khoản lớn, gộp khi đọc.</li>
+            </ul>
+            <p>Điều cần nói rõ: cách kết hợp không miễn phí. Nó chuyển một phần độ phức tạp từ lúc ghi sang lúc <em>đọc</em> (phải gộp hai nguồn và sắp xếp), và làm ranking khó hơn vì hai nguồn đến từ hai đường khác nhau.</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Push: đọc rẻ, ghi đắt; pull: ghi rẻ, đọc đắt. Mỗi cách có một trường hợp làm nó sụp (celebrity với push, 200 shard mỗi lần đọc với pull).</li>
+              <li>Kết hợp: push cho đa số, pull cho tài khoản vượt ngưỡng, gộp ở feed service.</li>
+              <li>Feed cache là Redis ZSET mỗi người dùng, chỉ giữ khoảng 800 ID bài; nội dung bài lấy riêng từ cache tweets.</li>
+              <li>Nhớ backfill khi follow, lọc khi unfollow, và chấm điểm khi đọc nếu feed có xếp hạng.</li>
+            </ul>
           </div>
         </div>

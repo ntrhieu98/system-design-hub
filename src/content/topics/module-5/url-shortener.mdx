@@ -1,24 +1,24 @@
 ---
 title: "URL Shortener — bài toán khởi động hoàn hảo"
-description: "Đây là bài đầu tiên trong hầu hết mọi khoá system design vì nó nhỏ nhưng chứa đủ mọi thành phần: ước lượng, sinh ID, lưu trữ, cache, đọc nhiều hơn ghi."
+description: "Bài 1.6 đã thiết kế URL shortener ở mức cơ bản. Bài này đào sâu: chọn cách sinh mã bằng số liệu, tính xác suất trùng mã, tìm điểm nghẽn thật, và xử lý link viral, analytics, chống lạm dụng."
 module: 5
 order: 1
 num: "5.1"
 sectionId: "url-shortener"
 ---
-<p>Đây là bài đầu tiên trong hầu hết mọi khoá system design vì nó nhỏ nhưng chứa đủ mọi thành phần: ước lượng, sinh ID, lưu trữ, cache, đọc nhiều hơn ghi. Đừng xem nhẹ — người phỏng vấn dùng nó để kiểm tra bạn có <span class="kw">tư duy số liệu</span> hay không.</p>
+<p>Bài 1.6 đã đi qua URL shortener theo 4 bước: yêu cầu, ước lượng, API và thiết kế. Bài này quay lại cùng bài toán ở mức sâu hơn, kiểu một vòng phỏng vấn thật: người phỏng vấn sẽ hỏi "vì sao chọn cách này?", "chỗ nào sẽ nghẽn trước?", "nếu một link bị chia sẻ hàng triệu lần thì sao?". Bài toán nhỏ, nhưng là nơi họ kiểm tra bạn có <span class="kw">tư duy bằng số liệu</span> hay không.</p>
 
-        <h3>Yêu cầu & ước lượng</h3>
+        <h3>Nhắc lại yêu cầu và ước lượng</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Thông số</th><th>Giá trị</th><th>Cách tính</th></tr></thead>
             <tbody>
-              <tr><td>Ghi</td><td>100 triệu URL/ngày</td><td>Đề bài cho</td></tr>
-              <tr><td>QPS ghi</td><td>~1.160/s</td><td>100M / 86.400 ≈ 1.157</td></tr>
-              <tr><td>Tỉ lệ đọc/ghi</td><td>10:1</td><td>Đề bài cho</td></tr>
-              <tr><td>QPS đọc</td><td>~11.600/s</td><td>1.157 × 10</td></tr>
-              <tr><td>Dung lượng 10 năm</td><td>~36,5 TB</td><td>100M × 365 × 10 × 100 byte ≈ 36,5 TB</td></tr>
-              <tr><td>Số tổ hợp 7 ký tự</td><td>3,52×10¹²</td><td>62⁷ — đủ cho ~96 năm ở mức 100M/ngày</td></tr>
+              <tr><td>Link mới</td><td>100 triệu/ngày</td><td>Đề bài cho</td></tr>
+              <tr><td>QPS ghi</td><td>~1.160/s</td><td>100 triệu / 86.400 giây</td></tr>
+              <tr><td>Tỷ lệ đọc : ghi</td><td>10 : 1</td><td>Đề bài cho</td></tr>
+              <tr><td>QPS đọc</td><td>~11.600/s, cao điểm ~23.000/s</td><td>1.160 × 10; cao điểm lấy gấp đôi</td></tr>
+              <tr><td>Tổng số link sau 10 năm</td><td>365 tỷ</td><td>100 triệu × 365 × 10</td></tr>
+              <tr><td>Dung lượng 10 năm</td><td>~36,5 TB</td><td>365 tỷ × ~100 byte (chưa tính index và bản sao)</td></tr>
             </tbody>
           </table>
         </div>
@@ -26,141 +26,164 @@ sectionId: "url-shortener"
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
-            <div class="callout-title">Chọn độ dài short code</div>
-            <p>62⁶ ≈ 5,68×10¹⁰ → hết sau <strong>568 ngày</strong> ở 100M/ngày. 62⁷ ≈ 3,52×10¹² → ~96 năm. 62⁸ ≈ 2,18×10¹⁴ → ~5.900 năm. Chọn <strong>7 ký tự</strong>: vừa đủ dài, URL không quá xấu, có dư địa. Đây là kiểu tính toán mà người phỏng vấn muốn nghe — không phải "chọn 7 vì nó đẹp".</p>
+            <div class="callout-title">Chọn độ dài mã bằng số liệu</div>
+            <p>Mã dùng base62 (0–9, a–z, A–Z). Với 100 triệu mã mỗi ngày:</p>
+            <ul class="list-bullet">
+              <li>62⁶ ≈ 5,68 × 10¹⁰ mã: hết sau khoảng <strong>568 ngày</strong>.</li>
+              <li>62⁷ ≈ 3,52 × 10¹² mã: đủ dùng khoảng <strong>96 năm</strong>.</li>
+              <li>62⁸ ≈ 2,18 × 10¹⁴ mã: khoảng 6.000 năm.</li>
+            </ul>
+            <p>Chọn <strong>7 ký tự</strong>: đủ ngắn, còn dư nhiều so với 10 năm. Nói được phép tính này trong phỏng vấn thuyết phục hơn nhiều so với "chọn 7 vì thấy hợp lý".</p>
           </div>
         </div>
 
-        <h3>Ba cách sinh short code</h3>
+        <h3>Ba cách sinh mã ngắn</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Cách</th><th>Cơ chế</th><th>Ưu</th><th>Nhược</th></tr></thead>
             <tbody>
-              <tr><td><strong>Hash + base62</strong></td><td>MD5/SHA256(longURL) → lấy 7 byte → base62</td><td>Không cần coordination, cùng URL → cùng code</td><td><span class="kw-r">Va chạm</span>: 2 URL khác nhau ra cùng code; phải kiểm tra DB và thử salt</td></tr>
-              <tr><td><strong>Snowflake ID</strong></td><td>ID 64 bit tăng dần → base62</td><td>Không va chạm, không coordination, sort theo thời gian</td><td>Code dài dần theo thời gian (7→8 ký tự); lộ thông tin thời điểm tạo</td></tr>
-              <tr><td><strong>Counter (KGS)</strong></td><td>Key Generation Service cấp dải ID trước, mỗi app server giữ 1.000 ID trong RAM</td><td>Đơn giản, không va chạm, không coordination mỗi request</td><td>Phải xử lý khi server chết (mất dải ID — chỉ lãng phí, không sai)</td></tr>
+              <tr><td><strong>Hash + base62</strong></td><td>Băm link dài bằng MD5 hoặc SHA-256, đổi sang base62, lấy 7 ký tự</td><td>Không cần phối hợp giữa các server; cùng một link dài cho cùng mã</td><td><span class="kw-r">Trùng mã</span>: hai link khác nhau có thể ra cùng mã, phải kiểm tra database và thử lại (xem bên dưới)</td></tr>
+              <tr><td><strong>Snowflake ID</strong></td><td>ID 64 bit gồm thời gian + mã máy + số thứ tự (bài 2.8), đổi sang base62</td><td>Không trùng, mỗi máy tự sinh, sắp xếp được theo thời gian</td><td>Số rất lớn nên mã dài khoảng <strong>11 ký tự</strong>, không phải 7; lộ thời điểm tạo link</td></tr>
+              <tr><td><strong>Bộ đếm + cấp dải (KGS)</strong></td><td>Key Generation Service cấp cho mỗi API server một dải số (ví dụ 1.000 số), server dùng dần trong RAM</td><td>Không trùng, mã ngắn, chỉ cần gọi KGS mỗi 1.000 link</td><td>Server chết thì phần còn lại của dải bị bỏ phí (lãng phí, không gây sai); mã liên tiếp dễ bị dò</td></tr>
             </tbody>
           </table>
         </div>
+        <p>Với yêu cầu mã 7 ký tự, <strong>bộ đếm + cấp dải</strong> là lựa chọn hợp lý nhất. Còn vấn đề dò mã: thấy <code>aB3xK9p</code> thì thử mã liền kề để xem link của người khác. Cách khắc phục là "xáo" con số trước khi đổi sang base62 bằng một phép biến đổi <strong>một-đổi-một</strong> có khoá bí mật (ví dụ một bộ mã hoá khối nhỏ, hoặc thư viện như Sqids). Các số liên tiếp 1000, 1001, 1002 thành các mã trông ngẫu nhiên, mà vẫn không bao giờ trùng vì mỗi số cho đúng một mã.</p>
+
+        <div class="callout callout-warn">
+          <div class="callout-ico">!</div>
+          <div class="callout-body">
+            <div class="callout-title">Hash + base62 trùng mã nhiều đến mức nào</div>
+            <p>Nghịch lý ngày sinh (<em>birthday paradox</em>): trong lớp chỉ cần 23 người là đã có hơn 50% khả năng hai người trùng ngày sinh, dù năm có 365 ngày. Với d mã có thể có, xác suất trùng đạt 50% khi mới có khoảng 1,2 × √d mã. Với 62⁷ mã, √d ≈ 1,9 triệu, tức <strong>chỉ khoảng 2,2 triệu link đầu tiên</strong>, chưa tới 35 phút hoạt động ở 1.160 link/giây, là gần như chắc chắn đã có một lần trùng.</p>
+            <p>Về sau còn tệ hơn: sau 10 năm, 365 tỷ mã đã chiếm khoảng 10% không gian 62⁷, nên mỗi link mới có khoảng <strong>10% khả năng</strong> trùng mã đã có. Vì vậy nếu dùng hash, <strong>mỗi lần ghi phải kiểm tra database</strong> và thử lại với salt khi trùng. Bộ đếm và Snowflake tránh được hoàn toàn chuyện này. Đó là câu trả lời đầy đủ cho câu hỏi "sao không dùng MD5?".</p>
+          </div>
+        </div>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 380" role="img" aria-label="Luồng ghi và đọc của URL shortener với key generation service cache Redis và database">
+          <svg viewBox="0 0 760 414" role="img" aria-label="Đường ghi và đường đọc của URL shortener: API xin dải ID từ KGS và ghi vào Postgres primary; đường đọc qua Redis, cache miss mới tới Postgres replica">
             <defs>
               <marker id="m5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
+              <marker id="m5ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+              </marker>
+              <marker id="m5ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/>
+              </marker>
             </defs>
-            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">WRITE PATH — 1.160 QPS</text>
 
-            <rect x="16" y="36" width="110" height="52" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="71" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Client</text>
-            <text x="71" y="74" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">POST /urls</text>
+            <rect x="152" y="24" width="120" height="48" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="212" y="44" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">KGS</text>
+            <text x="212" y="60" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">cấp dải 1.000 số</text>
 
-            <rect x="152" y="36" width="120" height="52" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="212" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">API Server</text>
-            <text x="212" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">validate URL</text>
+            <text x="16" y="92" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#c2410c">GHI — 1.160 QPS</text>
+            <rect x="16" y="100" width="110" height="52" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="71" y="122" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Client</text>
+            <text x="71" y="138" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">POST /urls</text>
 
-            <rect x="298" y="36" width="140" height="52" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="368" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">KGS</text>
-            <text x="368" y="70" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">cấp dải 1.000 ID</text>
-            <text x="368" y="82" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">base62 → 7 ký tự</text>
+            <rect x="152" y="100" width="120" height="52" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="212" y="122" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">API Server</text>
+            <text x="212" y="138" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">kiểm tra URL, sinh mã</text>
 
-            <rect x="464" y="36" width="130" height="52" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="529" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Postgres</text>
-            <text x="529" y="74" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">code → long_url</text>
+            <rect x="340" y="100" width="170" height="52" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="425" y="122" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Postgres primary</text>
+            <text x="425" y="138" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">code → long_url</text>
 
-            <rect x="620" y="36" width="126" height="52" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="683" y="58" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Redis</text>
-            <text x="683" y="74" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">cache hot URLs</text>
+            <path d="M126,126 L150,126" stroke="#c2410c" stroke-width="2" marker-end="url(#m5ao)"/>
+            <path d="M212,100 L212,74" stroke="#c2410c" stroke-width="2" marker-end="url(#m5ao)"/>
+            <text x="220" y="90" font-family="Plus Jakarta Sans, sans-serif" font-size="8" font-weight="700" fill="#c2410c">① hết dải thì xin dải mới</text>
+            <path d="M272,126 L338,126" stroke="#c2410c" stroke-width="2" marker-end="url(#m5ao)"/>
+            <text x="305" y="118" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" font-weight="700" fill="#c2410c">② INSERT</text>
 
-            <path d="M126,62 L150,62" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
-            <path d="M272,62 L296,62" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
-            <path d="M438,62 L462,62" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
-            <path d="M594,62 L618,62" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
+            <text x="16" y="196" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#1d4ed8">ĐỌC — 11.600 QPS</text>
+            <rect x="16" y="204" width="110" height="52" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="71" y="226" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Browser</text>
+            <text x="71" y="242" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">GET /aB3xK9p</text>
 
-            <text x="16" y="126" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">READ PATH — 11.600 QPS, 301 redirect</text>
+            <rect x="152" y="204" width="120" height="52" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="212" y="226" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">API Server</text>
+            <text x="212" y="242" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">trả 301/302</text>
 
-            <rect x="16" y="140" width="110" height="52" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="71" y="162" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Browser</text>
-            <text x="71" y="178" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">GET /aB3xK9z</text>
+            <rect x="340" y="204" width="170" height="52" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="425" y="226" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Redis</text>
+            <text x="425" y="242" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">hit ~90%, dưới 1 ms</text>
 
-            <rect x="152" y="140" width="120" height="52" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="212" y="162" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">API / CDN</text>
-            <text x="212" y="178" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">cache 301</text>
+            <rect x="570" y="204" width="174" height="52" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="657" y="226" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Postgres replica</text>
+            <text x="657" y="242" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">chỉ nhận cache miss ~1.160 QPS</text>
 
-            <rect x="298" y="140" width="140" height="52" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="368" y="162" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Redis hit 90%</text>
-            <text x="368" y="178" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">&lt; 1ms</text>
+            <path d="M126,230 L150,230" stroke="#1d4ed8" stroke-width="2" marker-end="url(#m5ab)"/>
+            <path d="M272,230 L338,230" stroke="#1d4ed8" stroke-width="2" marker-end="url(#m5ab)"/>
+            <path d="M510,230 L568,230" stroke="#1d4ed8" stroke-width="2" marker-end="url(#m5ab)"/>
+            <text x="539" y="222" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" font-weight="700" fill="#1d4ed8">miss</text>
 
-            <rect x="464" y="140" width="130" height="52" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="529" y="162" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">DB fallback</text>
-            <text x="529" y="178" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">1.160 QPS</text>
+            <path d="M510,126 C600,126 657,150 657,202" fill="none" stroke="#505a68" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#m5a)"/>
+            <text x="540" y="180" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">nhân bản bất đồng bộ</text>
 
-            <rect x="620" y="140" width="126" height="52" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="683" y="162" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Đọc replica</text>
-            <text x="683" y="178" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">3 replica</text>
+            <rect x="16" y="276" width="352" height="124" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">301 hay 302?</text>
+            <text x="34" y="318" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">301: trình duyệt nhớ kết quả. Không kèm Cache-Control</text>
+            <text x="34" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">thì có thể nhớ rất lâu, khó đổi đích về sau.</text>
+            <text x="34" y="354" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">302: mọi lượt mở đều về server, đếm được click.</text>
+            <text x="34" y="378" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Thực tế: bit.ly trả 301 + Cache-Control</text>
+            <text x="34" y="392" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">max-age=90 (trình duyệt chỉ nhớ 90 giây).</text>
 
-            <path d="M126,166 L150,166" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
-            <path d="M272,166 L296,166" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
-            <path d="M438,166 L462,166" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
-            <path d="M594,166 L618,166" stroke="#505a68" stroke-width="2" marker-end="url(#m5a)"/>
-
-            <rect x="16" y="216" width="352" height="150" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">301 vs 302 — quyết định quan trọng</text>
-            <text x="34" y="262" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68"><strong>301 Permanent:</strong> browser cache, giảm tải</text>
-            <text x="34" y="278" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">server, nhưng KHÔNG đổi được đích và</text>
-            <text x="34" y="294" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">không đếm được click.</text>
-            <text x="34" y="318" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68"><strong>302 Temporary:</strong> mọi click về server →</text>
-            <text x="34" y="334" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">đếm được analytics, đổi đích được.</text>
-            <text x="34" y="356" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Chọn 302 nếu cần analytics (bit.ly dùng 302).</text>
-
-            <rect x="384" y="216" width="362" height="150" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="402" y="240" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Bảng dữ liệu tối giản</text>
-            <text x="402" y="262" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">urls (</text>
-            <text x="402" y="278" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">  code    CHAR(7) PRIMARY KEY,</text>
-            <text x="402" y="294" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">  long_url TEXT NOT NULL,</text>
-            <text x="402" y="310" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">  user_id BIGINT, created_at TIMESTAMPTZ</text>
-            <text x="402" y="326" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">)</text>
-            <text x="402" y="348" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Shard theo code (hash) — đọc/ghi đều point lookup.</text>
+            <rect x="384" y="276" width="360" height="124" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="402" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Bảng dữ liệu tối giản</text>
+            <text x="402" y="316" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">urls (</text>
+            <text x="416" y="330" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">code       VARCHAR(32) PRIMARY KEY,</text>
+            <text x="416" y="344" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">long_url   TEXT NOT NULL,</text>
+            <text x="416" y="358" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">user_id    BIGINT,</text>
+            <text x="416" y="372" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">created_at, expires_at TIMESTAMPTZ )</text>
+            <text x="402" y="392" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Shard theo hash(code): mọi truy vấn đều tìm theo code.</text>
           </svg>
-          <div class="diagram-cap">Hình 5.1 — URL shortener: 90% request đọc được phục vụ bởi cache, DB chỉ chịu 10%</div>
+          <div class="diagram-cap">Hình 5.1 — Đường ghi (cam) và đường đọc (xanh) tách biệt: khoảng 90% lượt đọc được Redis trả lời, database chỉ nhận phần cache miss</div>
         </div>
 
-        <h3>Chi tiết ghi điểm</h3>
+        <h3>Điểm nghẽn thật nằm ở đâu?</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Thành phần</th><th>Tải thật</th><th>Có phải điểm nghẽn không</th></tr></thead>
+            <tbody>
+              <tr><td>Ghi vào database</td><td>1.160/s</td><td>Không: một Postgres tốt ghi được vài nghìn dòng nhỏ mỗi giây</td></tr>
+              <tr><td>Đọc database khi cache miss</td><td>11.600 × 10% ≈ <strong>1.160/s</strong></td><td>Không, nhưng chỉ vì cache đã đỡ 90%</td></tr>
+              <tr><td>Đọc từ cache</td><td>~10.440/s</td><td>Không: một node Redis xử lý được khoảng 100.000 thao tác đơn giản mỗi giây. Dùng 3 node để dự phòng, không phải vì thiếu sức</td></tr>
+              <tr><td>Sinh mã</td><td>1.160/s</td><td>Không: mỗi API server cấp mã từ dải trong RAM, chỉ gọi KGS mỗi 1.000 link</td></tr>
+              <tr><td>Ghi analytics mỗi lần redirect</td><td>11.600/s</td><td><strong>Có</strong>, nếu ghi đồng bộ vào database: biến một hệ thống đọc thành hệ thống ghi</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Điểm nghẽn của bài này không phải QPS mà là <span class="kw-r">tỷ lệ cache hit</span>. Hit rate tụt từ 90% xuống 80% thì tải đọc vào database tăng gấp đôi (1.160 → 2.320/s), vẫn chịu được. Tụt xuống 50% thì database nhận 5.800 lượt đọc/s cộng 1.160 lượt ghi/s, và vào giờ cao điểm (gấp đôi) bắt đầu xếp hàng. Vì vậy với mỗi quyết định, hãy hỏi: "cái này giữ được hit rate hay làm nó tụt?"</p>
+        <p>Cache cần bao nhiêu RAM? Lượt đọc tập trung vào số ít link mới và link nổi tiếng. Nếu giữ 20% trong khoảng 100 triệu link được mở mỗi ngày, mỗi mục khoảng 500 byte (link dài + overhead của Redis), thì cần 20 triệu × 500 byte ≈ <strong>10 GB</strong>, vừa trong RAM của một máy. Dùng chính sách loại bỏ LRU (bài 2.3).</p>
+
+        <h3>Những chi tiết ghi điểm</h3>
         <ul class="list-check">
-          <li><strong>Custom alias:</strong> user muốn <code>/my-brand</code>. Cần check trùng atomically — dùng <code>INSERT ... ON CONFLICT DO NOTHING</code> với unique index trên <code>code</code>.</li>
-          <li><strong>Expiration:</strong> cột <code>expires_at</code> + job xoá định kỳ, hoặc kiểm tra lazy khi đọc. Đừng xoá đồng bộ trong request đọc (chậm).</li>
-          <li><strong>Analytics:</strong> ghi click vào Kafka (không ghi đồng bộ vào DB), aggregate bằng batch job. Một redirect 10ms không thể chờ ghi 1 dòng analytics.</li>
-          <li><strong>Chống abuse:</strong> rate limit theo user/IP (Module 2), blocklist domain malware, và giới hạn số URL/giờ cho tài khoản free.</li>
-          <li><strong>Hot URL:</strong> một link viral nhận 1 triệu request/phút → cache nhiều tầng (CDN → Redis → DB), và nếu là <code>301</code> thì browser tự cache, gần như bằng 0 tải.</li>
+          <li><strong>Tên tuỳ chọn</strong> (custom alias): người dùng muốn <code>/sale2026</code>. Kiểm tra trùng một cách atomic bằng ràng buộc unique: <code>INSERT ... ON CONFLICT DO NOTHING</code>, không có dòng nào được chèn nghĩa là đã có người dùng tên đó. Chặn các từ dành riêng như <code>api</code>, <code>admin</code>.</li>
+          <li><strong>Hết hạn</strong>: cột <code>expires_at</code>; khi đọc thì kiểm tra và trả <code>404</code> nếu đã hết hạn; một job nền dọn dẹp định kỳ. Đừng xoá ngay trong request đọc.</li>
+          <li><strong>Analytics</strong>: mỗi lượt click được gửi thành một event vào Kafka (bài 2.5), không ghi đồng bộ vào database; một hệ thống khác cộng dồn sau. Redirect chỉ mất vài ms, không thể chờ ghi analytics xong.</li>
+          <li><strong>Chống lạm dụng</strong>: rate limit theo người dùng và IP (bài 2.4, 5.2), kiểm tra link đích với danh sách link độc hại, giới hạn số link mỗi giờ cho tài khoản miễn phí.</li>
+          <li><strong>Link viral</strong>: một link nhận 1 triệu lượt mở mỗi phút. Cache của trình duyệt không giúp nhiều vì phần lớn là người dùng <em>khác nhau</em>, mỗi người mở một lần. Thứ giúp được là cache nhiều tầng: CDN ở edge (bài 2.6), rồi Redis, rồi database. Một key Redis rất nóng có thể làm quá tải đúng một node; cách xử lý là cache thêm trong RAM của chính API server vài giây.</li>
         </ul>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Hash + base62 — tại sao lại nguy hiểm</div>
-            <p>Với 100M URL/ngày trong 10 năm = 365 tỷ URL. Không gian mã 7 ký tự = 3,52×10¹². Xác suất va chạm theo <em>birthday paradox</em>: khi bạn có <code>n</code> item trong <code>d</code> ô, kỳ vọng số va chạm ≈ n²/(2d) = (3,65×10¹¹)²/(2×3,52×10¹²) ≈ <strong>1,9×10¹⁰ va chạm</strong>. Con số này khổng lồ vì bạn dùng gần hết không gian mã. Vì vậy nếu dùng hash, phải <strong>kiểm tra DB mỗi lần</strong> và retry với salt — nghĩa là mỗi lần ghi cần 1 read + có thể nhiều lần thử. Counter/Snowflake tránh hoàn toàn vấn đề này. Đây là câu trả lời đầy đủ cho "vì sao không dùng MD5".</p>
+            <div class="callout-title">Quyết định gây tranh cãi: 301 hay 302?</div>
+            <p><strong>301</strong> (chuyển vĩnh viễn) cho phép trình duyệt nhớ kết quả. Nếu không kèm <code>Cache-Control</code>, trình duyệt có thể nhớ rất lâu: tải server giảm, nhưng <strong>mất khả năng đếm click và khó đổi đích</strong>, vì đã nhớ rồi thì không thu hồi được. <strong>302</strong> (chuyển tạm thời) mặc định không được nhớ, nên mọi click đều về server: đếm được, đổi đích được, nhưng mỗi click là một request.</p>
+            <p>Cách cân bằng phổ biến: trả redirect kèm <code>Cache-Control</code> ngắn, như bit.ly trả <code>301</code> với <code>max-age=90</code>. Trình duyệt chỉ nhớ 90 giây, nên vẫn giảm được lượt mở lặp lại mà vẫn đếm được gần hết click và đổi đích được nhanh. Điều quan trọng trong phỏng vấn là nói rõ bạn đánh đổi gì, vì đó chính là điều người phỏng vấn đang chờ.</p>
           </div>
         </div>
 
-        <h3>Điểm nghẽn thật & quyết định gây tranh cãi</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Thành phần</th><th>Tải thật</th><th>Có phải nghẽn không</th></tr></thead>
-            <tbody>
-              <tr><td>Ghi vào DB</td><td>1.160/s</td><td>Không — một Postgres đơn lẻ ghi được 5.000–10.000/s</td></tr>
-              <tr><td>Đọc từ DB khi cache miss</td><td>11.600 × 10% = <strong>1.160/s</strong></td><td>Không — nhưng chỉ vì tỉ lệ hit đã là 90%</td></tr>
-              <tr><td>Cache hit</td><td>10.440/s</td><td><strong>Đây là chỗ tiền nằm</strong> — 3 node Redis, mỗi node ~3.500 ops/s</td></tr>
-              <tr><td>Sinh ID (nếu chọn Snowflake)</td><td>1.160/s</td><td>Không — một generator làm được 10.000/s, nhưng phải HA</td></tr>
-              <tr><td>Analytics ghi mỗi lần redirect</td><td>11.600/s</td><td><strong>Có</strong> nếu ghi đồng bộ — biến một bài đọc thành bài ghi</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>Điểm nghẽn của bài này không phải QPS mà là <span class="kw-r">tỉ lệ cache hit</span>. Nếu hit rate tụt từ 90% xuống 80%, tải DB đọc tăng gấp đôi (1.160 → 2.320/s) — vẫn chịu được. Nếu tụt xuống 50%, DB nhận 5.800 đọc/s cộng 1.160 ghi/s và bắt đầu hàng đợi. Vì vậy mọi quyết định trong bài này phải trả lời: "cái này giữ hit rate hay làm nó tụt?"</p>
-        <div class="callout callout-warn">
-          <div class="callout-ico">!</div>
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Quyết định gây tranh cãi: 301 hay 302?</div>
-            <p><strong>301 (permanent)</strong> được browser cache vĩnh viễn → giảm tải server gần như bằng 0 cho link phổ biến, nhưng <strong>mất khả năng thống kê và mất khả năng đổi đích</strong> — đã cache thì không thu hồi được. <strong>302 (temporary)</strong> luôn hỏi server → đo được click, đổi đích được, nhưng mỗi click là một request tới hạ tầng của bạn. Sản phẩm thật thường chọn <strong>302 + Cache-Control ngắn (60–300s)</strong>: vẫn giảm được phần lớn tải, vẫn thu hồi được trong vài phút. Chọn 301 chỉ khi cam kết link là vĩnh viễn và không cần analytics — và phải nói rõ điều đó trong phỏng vấn, vì đó chính là điểm người phỏng vấn đang chờ.</p>
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>Mã 7 ký tự base62 đủ cho khoảng 96 năm ở 100 triệu link/ngày; Snowflake cho mã khoảng 11 ký tự.</li>
+              <li>Hash bị trùng mã rất sớm (birthday paradox); bộ đếm + cấp dải không trùng, nên xáo số để tránh bị dò.</li>
+              <li>Điểm nghẽn là tỷ lệ cache hit, không phải QPS; analytics phải đi qua queue, không ghi đồng bộ.</li>
+              <li>301 hay 302 đều được nếu nói rõ đánh đổi; thực tế hay kèm Cache-Control ngắn.</li>
+            </ul>
           </div>
         </div>

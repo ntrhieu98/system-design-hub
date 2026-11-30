@@ -1,15 +1,19 @@
 ---
 title: "Key-Value Store — bài toán của consistent hashing"
-description: "Đây là bài toán nơi consistent hashing thực sự toả sáng. Mục tiêu: lưu một cặp key→value với N node, thêm/bớt node mà không xáo toàn bộ dữ liệu, và vẫn đảm bảo được tính nhất quán khi có node chết."
+description: "Thiết kế một kho key-value phân tán như DynamoDB hay Cassandra: chia dữ liệu cho nhiều node bằng consistent hashing, thêm bớt node mà không phải xáo trộn toàn bộ dữ liệu, và vẫn đúng khi có node chết."
 module: 5
 order: 3
 num: "5.3"
 sectionId: "kv-store"
 ---
-<p>Đây là bài toán nơi <span class="kw">consistent hashing</span> thực sự toả sáng. Mục tiêu: lưu một cặp key→value với N node, thêm/bớt node mà không xáo toàn bộ dữ liệu, và vẫn đảm bảo được tính nhất quán khi có node chết.</p>
+<p><span class="kw">Key-value store</span> là kho dữ liệu đơn giản nhất: giống một cuốn từ điển khổng lồ, chỉ có hai thao tác <code>put(key, value)</code> và <code>get(key)</code>. Redis, DynamoDB, Cassandra, Riak đều thuộc loại này. Đề bài: thiết kế một key-value store <strong>phân tán</strong> chứa 100 TB, chạy trên hàng trăm node, vẫn phục vụ được khi có node chết, và thêm node mới mà không làm gián đoạn hệ thống.</p>
+        <p>Bài này ghép lại nhiều mảnh đã học: sharding (bài 3.5), replication (bài 3.4), quorum (bài 3.6), vector clock (bài 0.8). Mảnh mới, và là trái tim của bài, là <span class="kw">consistent hashing</span>.</p>
 
-        <h3>Vấn đề với <code>hash % N</code></h3>
-        <p>Với N=4 và 1 triệu key, mỗi node giữ 250.000 key. Tăng N lên 5: <code>hash(key) % 5</code> khác <code>% 4</code> với <strong>~80% key</strong>. Nghĩa là 800.000 key phải di chuyển — mất hàng giờ, và trong lúc di chuyển cache hit ratio sụp về 0, DB bị đánh sập. Đây là lý do consistent hashing ra đời.</p>
+        <h3>Vấn đề với <code>hash(key) % N</code></h3>
+        <p>Cách chia dữ liệu đơn giản nhất: node chứa key là <code>hash(key) % N</code>, với N là số node. Với N = 4 và 1 triệu key, mỗi node giữ khoảng 250.000 key. Giờ thêm một node, N = 5: với khoảng <strong>80% số key</strong>, <code>hash % 5</code> khác <code>hash % 4</code>, tức là 800.000 key phải chuyển sang node khác. Với cache, gần như mọi key đột nhiên "miss" cùng lúc và database phía sau bị dồn tải. Với kho dữ liệu, phải chép lại gần hết dữ liệu chỉ vì thêm một máy.</p>
+
+        <h3>Consistent hashing</h3>
+        <p>Ý tưởng: tưởng tượng một <strong>vòng tròn</strong> đánh số từ 0 đến 2³² (rồi quay lại 0). Mỗi node được băm ra một vị trí trên vòng. Mỗi key cũng được băm ra một vị trí, rồi <strong>đi theo chiều kim đồng hồ tới node đầu tiên gặp được</strong>: đó là node chứa key. Khi thêm node mới F, F chỉ "cắt" một cung trên vòng, và chỉ những key trên cung đó đổi chủ. Trung bình chỉ khoảng 1/N số key phải di chuyển.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 400" role="img" aria-label="Vòng consistent hashing với các node và virtual node, chỉ phần cung giữa hai node bị di chuyển khi thêm node">
@@ -21,10 +25,10 @@ sectionId: "kv-store"
             <circle cx="250" cy="200" r="150" fill="none" stroke="#e7ebf1" stroke-width="10"/>
             <circle cx="250" cy="200" r="150" fill="none" stroke="#5294ff" stroke-width="3" stroke-dasharray="4 6"/>
 
-            <text x="250" y="30" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#8b95a3">0 / 2³²</text>
+            <text x="250" y="20" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#8b95a3">0 / 2³²</text>
             <text x="250" y="378" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#8b95a3">2³¹</text>
-            <text x="86" y="204" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#8b95a3">2³⁰</text>
-            <text x="414" y="204" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#8b95a3">3·2³⁰</text>
+            <text x="78" y="204" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#8b95a3">3·2³⁰</text>
+            <text x="434" y="196" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#8b95a3">2³⁰</text>
 
             <circle cx="250" cy="50" r="21" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
             <text x="250" y="56" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#151515">A</text>
@@ -41,28 +45,29 @@ sectionId: "kv-store"
             <circle cx="106" cy="146" r="21" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
             <text x="106" y="152" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#151515">E</text>
 
-            <circle cx="500" cy="250" r="19" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
-            <text x="500" y="256" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#ef4444">F</text>
-            <text x="500" y="290" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">node mới</text>
+            <path d="M390,147 A150,150 0 0 1 380,275" fill="none" stroke="#ef4444" stroke-width="7" stroke-opacity="0.35"/>
+            <circle cx="380" cy="275" r="19" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="380" y="281" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#ef4444">F</text>
+            <text x="440" y="300" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#ef4444">node mới F</text>
 
-            <circle cx="424" cy="212" r="7" fill="#151515"/>
-            <text x="440" y="216" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">k1</text>
+            <circle cx="399" cy="213" r="7" fill="#151515"/>
+            <text x="414" y="217" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">k1</text>
             <circle cx="330" cy="76" r="7" fill="#151515"/>
             <text x="346" y="80" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">k2</text>
-            <circle cx="196" cy="146" r="7" fill="#151515"/>
-            <text x="176" y="140" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">k3</text>
+            <circle cx="164" cy="77" r="7" fill="#151515"/>
+            <text x="138" y="72" font-family="JetBrains Mono, monospace" font-size="9" fill="#151515">k3</text>
 
-            <path d="M424,212 C460,220 480,232 492,242" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#m5c)"/>
-            <text x="466" y="200" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#ef4444">k1 chuyển sang F</text>
-
-            <path d="M340,289 C400,280 460,268 486,258" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 3"/>
+            <text x="430" y="234" font-family="Plus Jakarta Sans, sans-serif" font-size="8" font-weight="700" fill="#ef4444">k1: C → F</text>
+            <text x="250" y="190" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">key đi theo chiều kim đồng hồ</text>
+            <text x="250" y="204" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">tới node đầu tiên gặp được</text>
+            <text x="250" y="222" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">k2 → B, k3 → A</text>
 
             <rect x="536" y="34" width="212" height="332" rx="10" fill="#fff" stroke="#151515" stroke-width="2"/>
             <text x="552" y="58" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Vì sao chỉ 1/N di chuyển</text>
-            <text x="552" y="80" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Thêm F vào vòng: chỉ những key</text>
-            <text x="552" y="96" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">nằm giữa E và F (theo chiều kim</text>
-            <text x="552" y="112" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">đồng hồ) đổi chủ.</text>
-            <text x="552" y="136" font-family="JetBrains Mono, monospace" font-size="9" fill="#10b981">hash % N   → di chuyển ~80%</text>
+            <text x="552" y="80" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Thêm F giữa B và C: chỉ những key</text>
+            <text x="552" y="96" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">trên cung đỏ từ B tới F đổi chủ</text>
+            <text x="552" y="112" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">(từ C sang F). Key khác giữ nguyên.</text>
+            <text x="552" y="136" font-family="JetBrains Mono, monospace" font-size="9" fill="#ef4444">hash % N   → di chuyển ~80%</text>
             <text x="552" y="154" font-family="JetBrains Mono, monospace" font-size="9" fill="#10b981">consistent → di chuyển ~1/N</text>
 
             <text x="552" y="182" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Vấn đề: phân bố không đều</text>
@@ -74,52 +79,82 @@ sectionId: "kv-store"
             <text x="552" y="282" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Mỗi node vật lý có 150–200 điểm</text>
             <text x="552" y="298" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">ảo: hash("A#1"), hash("A#2")…</text>
             <text x="552" y="314" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Cung nhỏ lại, phân bố gần đều</text>
-            <text x="552" y="330" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">(sai lệch &lt; 5% với 200 vnode).</text>
-            <text x="552" y="352" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Còn giúp node mạnh nhận nhiều hơn.</text>
+            <text x="552" y="330" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">(chênh lệch còn khoảng 5–10%).</text>
+            <text x="552" y="352" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Node mạnh hơn có thể nhận nhiều vnode hơn.</text>
           </svg>
-          <div class="diagram-cap">Hình 5.3 — Consistent hashing: thêm node chỉ ảnh hưởng một cung, virtual node làm đều phân bố</div>
+          <div class="diagram-cap">Hình 5.3 — Consistent hashing: thêm node F chỉ ảnh hưởng cung từ B tới F; virtual node làm phân bố đều hơn</div>
+        </div>
+
+        <p>Vấn đề còn lại: với vài node, các vị trí băm ngẫu nhiên có thể chia vòng thành những cung rất chênh nhau, một node gánh 40% dữ liệu. Giải pháp là <span class="kw">virtual node</span> (node ảo): mỗi node vật lý xuất hiện ở hàng trăm vị trí trên vòng, bằng cách băm <code>"A#1"</code>, <code>"A#2"</code>… Các cung nhỏ đi và phân bố đều hơn nhiều. Khi một node chết, phần việc của nó cũng được chia đều cho nhiều node khác, thay vì dồn hết vào một node hàng xóm.</p>
+
+        <div class="codeblock">
+          <div class="codeblock-head"><span class="codeblock-lang">Python — minh hoạ</span><button class="codeblock-copy" type="button">Copy</button></div>
+          <pre><code><span class="c-key">import</span> bisect, hashlib&#10;&#10;<span class="c-key">class</span> ConsistentHashRing:&#10;    <span class="c-key">def</span> __init__(self, nodes, vnodes=<span class="c-num">200</span>):&#10;        self.ring, self.sorted_keys, self.owner = [], [], &#123;&#125;&#10;        <span class="c-key">for</span> node <span class="c-key">in</span> nodes:&#10;            self.add_node(node, vnodes)&#10;&#10;    <span class="c-key">def</span> _hash(self, s):&#10;        <span class="c-key">return</span> int(hashlib.md5(s.encode()).hexdigest()[:<span class="c-num">8</span>], <span class="c-num">16</span>)&#10;&#10;    <span class="c-key">def</span> add_node(self, node, vnodes):&#10;        <span class="c-key">for</span> i <span class="c-key">in</span> range(vnodes):&#10;            h = self._hash(f<span class="c-str">"&#123;node&#125;#&#123;i&#125;"</span>)&#10;            self.ring.append(h)&#10;            self.owner[h] = node&#10;        self.sorted_keys = sorted(self.ring)&#10;&#10;    <span class="c-key">def</span> get_node(self, key):&#10;        <span class="c-com"># node đầu tiên theo chiều kim đồng hồ, wraparound về 0</span>&#10;        h = self._hash(key)&#10;        idx = bisect.bisect_right(self.sorted_keys, h)&#10;        <span class="c-key">if</span> idx == len(self.sorted_keys):&#10;            idx = <span class="c-num">0</span>&#10;        <span class="c-key">return</span> self.owner[self.sorted_keys[idx]]&#10;&#10;    <span class="c-key">def</span> get_replicas(self, key, n=<span class="c-num">3</span>):&#10;        h = self._hash(key)&#10;        idx = bisect.bisect_right(self.sorted_keys, h) % len(self.sorted_keys)&#10;        seen, out = set(), []&#10;        <span class="c-key">for</span> i <span class="c-key">in</span> range(len(self.sorted_keys)):&#10;            node = self.owner[self.sorted_keys[(idx + i) % len(self.sorted_keys)]]&#10;            <span class="c-key">if</span> node <span class="c-key">not in</span> seen:&#10;                seen.add(node); out.append(node)&#10;                <span class="c-key">if</span> len(out) == n:&#10;                    <span class="c-key">break</span>&#10;        <span class="c-key">return</span> out</code></pre>
         </div>
 
         <h3>Kiến trúc KV store hoàn chỉnh</h3>
+        <p>Phần lớn ý tưởng dưới đây đến từ bài báo Amazon Dynamo (2007), nền tảng của Cassandra và Riak:</p>
         <ul class="list-bullet">
-          <li><strong>Client library:</strong> biết vòng hash, tính node đích trực tiếp — không qua proxy (giảm 1 hop, giảm SPOF). Nhưng phải xử lý khi vòng thay đổi.</li>
-          <li><strong>Coordinator node:</strong> nhận request, xác định replica set (thường N=3 node liền kề trên vòng), gửi write tới W node, đọc từ R node.</li>
-          <li><strong>Vector clock:</strong> mỗi value kèm vector để phát hiện xung đột giữa các replica. Khi đọc thấy 2 version không so sánh được → trả cả hai cho client merge (hoặc dùng CRDT).</li>
-          <li><strong>Hinted handoff:</strong> node đích down → coordinator ghi tạm vào node khác kèm "hint", gửi lại khi node kia sống.</li>
-          <li><strong>Merkle tree anti-entropy:</strong> so sánh cây hash giữa các replica để tìm khác biệt mà không cần so từng key.</li>
+          <li><strong>Replication</strong>: mỗi key được lưu trên N = 3 node, là 3 node vật lý khác nhau đầu tiên gặp được theo chiều kim đồng hồ (hàm <code>get_replicas</code> ở trên).</li>
+          <li><strong>Coordinator</strong>: node nhận request của client, gửi lệnh ghi tới cả 3 replica và chờ W xác nhận; đọc từ R replica. Chọn R + W &gt; N (ví dụ R = W = 2) để lần đọc luôn gặp ít nhất một bản mới nhất (bài 3.6).</li>
+          <li><strong>Client biết vòng hash</strong>: thư viện client có thể tự tính node đích và gọi thẳng, bớt một bước trung gian. Đổi lại, client phải cập nhật khi vòng thay đổi.</li>
+          <li><strong>Gossip</strong>: các node định kỳ "buôn chuyện" với vài node ngẫu nhiên, trao đổi danh sách thành viên và ai còn sống. Không cần máy chủ trung tâm, thông tin vẫn lan khắp cluster trong vài giây.</li>
+          <li><strong>Vector clock</strong>: mỗi value kèm một vector phiên bản để phát hiện hai lần ghi đồng thời vào các replica khác nhau. Gặp hai phiên bản không so được với nhau thì trả cả hai cho client tự gộp, hoặc dùng CRDT (xem bên dưới).</li>
+          <li><strong>Hinted handoff</strong>: replica đích đang chết thì coordinator ghi tạm vào một node khác, kèm ghi chú "đây là dữ liệu của node X". Khi X sống lại, dữ liệu được chuyển trả.</li>
+          <li><strong>Anti-entropy bằng Merkle tree</strong>: định kỳ so sánh dữ liệu giữa các replica. Merkle tree là cây hash: so hash ở gốc, khác thì mới đi xuống nhánh con, nhờ vậy tìm ra đúng phần khác nhau mà không phải so từng key.</li>
         </ul>
 
-        <div class="codeblock">
-          <div class="codeblock-head"><span class="codeblock-lang">PYTHON</span><button class="codeblock-copy" type="button">Copy</button></div>
-          <pre><code><span class="c-key">import</span> bisect, hashlib&#10;&#10;<span class="c-key">class</span> ConsistentHashRing:&#10;    <span class="c-key">def</span> __init__(self, nodes, vnodes=<span class="c-num">200</span>):&#10;        self.ring, self.sorted_keys, self.owner = [], [], &#123;&#125;&#10;        <span class="c-key">for</span> node <span class="c-key">in</span> nodes:&#10;            self.add_node(node, vnodes)&#10;&#10;    <span class="c-key">def</span> _hash(self, s):&#10;        <span class="c-key">return</span> int(hashlib.md5(s.encode()).hexdigest()[:<span class="c-num">8</span>], <span class="c-num">16</span>)&#10;&#10;    <span class="c-key">def</span> add_node(self, node, vnodes):&#10;        <span class="c-key">for</span> i <span class="c-key">in</span> range(vnodes):&#10;            h = self._hash(f<span class="c-str">"&#123;node&#125;#&#123;i&#125;"</span>)&#10;            self.ring.append(h)&#10;            self.owner[h] = node&#10;        self.sorted_keys = sorted(self.ring)&#10;&#10;    <span class="c-key">def</span> get_node(self, key):&#10;        <span class="c-com"># node đầu tiên theo chiều kim đồng hồ, wraparound về 0</span>&#10;        h = self._hash(key)&#10;        idx = bisect.bisect_right(self.sorted_keys, h)&#10;        <span class="c-key">if</span> idx == len(self.sorted_keys):&#10;            idx = <span class="c-num">0</span>&#10;        <span class="c-key">return</span> self.owner[self.sorted_keys[idx]]&#10;&#10;    <span class="c-key">def</span> get_replicas(self, key, n=<span class="c-num">3</span>):&#10;        h = self._hash(key)&#10;        idx = bisect.bisect_right(self.sorted_keys, h) % len(self.sorted_keys)&#10;        seen, out = set(), []&#10;        <span class="c-key">for</span> i <span class="c-key">in</span> range(len(self.sorted_keys)):&#10;            node = self.owner[self.sorted_keys[(idx + i) % len(self.sorted_keys)]]&#10;            <span class="c-key">if</span> node <span class="c-key">not in</span> seen:&#10;                seen.add(node); out.append(node)&#10;                <span class="c-key">if</span> len(out) == n:&#10;                    <span class="c-key">break</span>&#10;        <span class="c-key">return</span> out</code></pre>
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Bốn câu cần nói về KV store</div>
+            <ol class="list-num">
+              <li>"Consistent hashing với khoảng 200 virtual node mỗi node vật lý, mỗi key 3 bản sao."</li>
+              <li>"W = 2, R = 2 để R + W &gt; N; nếu đọc rất nhiều và chấp nhận dữ liệu hơi cũ thì R = 1."</li>
+              <li>"Vector clock để phát hiện xung đột, client tự gộp, hoặc dùng CRDT cho bộ đếm và tập hợp."</li>
+              <li>"Hinted handoff và Merkle tree để các replica khớp lại với nhau sau khi node chết."</li>
+            </ol>
+          </div>
+        </div>
+
+        <h3>Ước lượng và điểm nghẽn thật</h3>
+        <p>Giả định: 100 TB dữ liệu, mỗi value khoảng 1 KB, 50.000 lượt đọc và 50.000 lượt ghi mỗi giây, mỗi node dùng được 2 TB.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Thông số</th><th>Giá trị</th><th>Cách tính và hệ quả</th></tr></thead>
+            <tbody>
+              <tr><td>Dung lượng thật</td><td>300 TB</td><td>100 TB × 3 bản sao</td></tr>
+              <tr><td>Số node</td><td>~200</td><td>300 TB / 2 TB = 150 node tối thiểu; thêm dư địa vì LSM tree cần chỗ trống để compaction (bài 3.2)</td></tr>
+              <tr><td>Thao tác thật trên disk</td><td>~250.000/s</td><td>Đọc: 50.000 × R (2) = 100.000; ghi: 50.000 × 3 bản sao = 150.000</td></tr>
+              <tr><td>Tải mỗi node</td><td>~1.250 thao tác/s</td><td>250.000 / 200: rất nhẹ với SSD; nghẽn sẽ đến từ compaction và sửa chữa, không từ QPS</td></tr>
+              <tr><td>Thêm 1 node</td><td>~1,5 TB phải chuyển</td><td>Node mới nhận phần dữ liệu trung bình của một node (300 TB / 200), không phải xáo toàn bộ</td></tr>
+              <tr><td>Hinted handoff khi một node chết 30 phút</td><td>~1–2 GB</td><td>Mỗi node nhận khoảng 150.000 / 200 = 750 lần ghi/s × 1 KB × 1.800 giây</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Điểm nghẽn thật của KV store không phải QPS mà là <span class="kw-r">thời gian để các replica khớp lại sau sự cố</span>. Trong lúc một node chết, mỗi key của nó chỉ còn 2 bản đầy đủ: đọc với R = 2 vẫn đúng, nhưng nếu thêm một node nữa chết thì có key không đủ quorum. Node chết lâu đến mức hint không giữ nổi thì phải sửa chữa toàn bộ bằng Merkle tree, có thể mất hàng giờ cho 1,5 TB. Vì vậy câu hỏi thiết kế thật là "chấp nhận chạy với ít bản sao trong bao lâu, và sửa chữa nhanh đến mức nào?", không phải "dùng thuật toán nào".</p>
+        <div class="callout callout-warn">
+          <div class="callout-ico">!</div>
+          <div class="callout-body">
+            <div class="callout-title">Quyết định gây tranh cãi: vector clock hay last-write-wins?</div>
+            <ul class="list-bullet">
+              <li><strong>Vector clock</strong>: phát hiện đúng xung đột, không mất dữ liệu, nhưng client phải viết logic gộp. Vector còn lớn dần theo số node từng ghi vào key, nên Dynamo phải cắt bớt. Đây là lý do rất ít ứng dụng dùng đúng cách.</li>
+              <li><strong>Last-write-wins</strong> theo timestamp (Cassandra mặc định dùng): đơn giản, nhưng <strong>âm thầm mất dữ liệu</strong> khi hai client ghi gần nhau và đồng hồ các máy lệch nhau (bài 0.8), mà đồng hồ thì luôn lệch.</li>
+              <li><strong>CRDT</strong> (Conflict-free Replicated Data Type): kiểu dữ liệu được thiết kế để tự gộp mà không xung đột. Ví dụ bộ đếm chỉ tăng (G-Counter): mỗi node đếm riêng phần của mình, giá trị thật là tổng, gộp bằng cách lấy max từng phần. Còn có PN-Counter (tăng và giảm), OR-Set (tập hợp). Không phải viết logic gộp, nhưng chỉ áp dụng được cho những kiểu dữ liệu cụ thể.</li>
+            </ul>
+            <p>Nói được ba lựa chọn này cùng cái giá của từng cái là đủ điểm cho phần này.</p>
+          </div>
         </div>
 
         <div class="callout callout-tip">
           <div class="callout-ico">★</div>
           <div class="callout-body">
-            <div class="callout-title">Bốn câu phải nói về KV store</div>
-            <p><strong>1.</strong> "Consistent hashing với 200 virtual node mỗi node vật lý, N=3 replica." <strong>2.</strong> "W=2, R=2 để R+W &gt; N — strong-ish consistency; nếu read-heavy thì R=1 và chấp nhận cũ." <strong>3.</strong> "Vector clock phát hiện xung đột, client merge hoặc dùng CRDT cho counter/set." <strong>4.</strong> "Hinted handoff + Merkle tree repair để hội tụ sau khi node chết." Bốn câu này là toàn bộ bài thi.</p>
-          </div>
-        </div>
-
-        <h3>Điểm nghẽn thật & quyết định gây tranh cãi</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Thông số</th><th>Giá trị</th><th>Hệ quả</th></tr></thead>
-            <tbody>
-              <tr><td>Dung lượng</td><td>100 TB</td><td>Với node 2 TB dùng được → tối thiểu 50 node, thực tế 60–70 để có dư địa compaction</td></tr>
-              <tr><td>Đọc/ghi</td><td>50.000 / 50.000 ops/s</td><td>R+W &gt; N, N=3, R=2, W=2 → mỗi thao tác chạm 2 node</td></tr>
-              <tr><td>Tải mỗi node</td><td>~1.500 ops/s</td><td>Rất nhẹ với SSD; nghẽn sẽ đến từ compaction chứ không từ QPS</td></tr>
-              <tr><td>Rebalance khi thêm node</td><td>~1,7 TB phải chuyển</td><td>Consistent hashing chuyển 1/N dữ liệu, không phải toàn bộ</td></tr>
-              <tr><td>Hinted handoff buffer</td><td>vài giờ ghi</td><td>Node chết quá lâu thì buffer tràn → phải chuyển sang full repair</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>Điểm nghẽn của KV store không phải QPS mà là <span class="kw-r">thời gian hội tụ sau sự cố</span>. Một node 2 TB chết 30 phút: nó nhận 30 phút ghi qua hinted handoff (hàng trăm GB), và khi sống lại phải replay toàn bộ trước khi phục vụ đúng. Trong lúc đó, mọi read tới node này trả dữ liệu cũ. Vì vậy câu hỏi thiết kế thật là: "chấp nhận đọc cũ trong bao lâu?" — không phải "dùng thuật toán nào".</p>
-        <div class="callout callout-warn">
-          <div class="callout-ico">!</div>
-          <div class="callout-body">
-            <div class="callout-title">Quyết định gây tranh cãi: vector clock hay last-write-wins?</div>
-            <p><strong>Vector clock:</strong> phát hiện được xung đột thật, không mất dữ liệu, nhưng client phải có logic merge — và với 10 key mỗi request, vector clock có thể lớn hơn cả value. Đây là lý do Dynamo (bản gốc) làm được nhưng rất ít người dùng đúng. <strong>Last-write-wins theo timestamp:</strong> đơn giản, vector clock biến mất, nhưng <strong>âm thầm mất dữ liệu</strong> khi hai client ghi gần nhau và đồng hồ lệch — và trong hệ phân tán, đồng hồ luôn lệch. Cách thực tế đang thắng: <strong>CRDT cho kiểu dữ liệu cụ thể</strong> (counter dùng G-Counter, set dùng OR-Set, text dùng RGA) — không cần merge thủ công, hội tụ tự động, và mỗi kiểu dữ liệu chỉ trả giá cho đúng cái nó cần. Nói được ba lựa chọn này kèm cái giá của từng cái là đủ điểm phần này.</p>
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li><code>hash % N</code> làm khoảng 80% key đổi chỗ khi thêm một node; consistent hashing chỉ làm khoảng 1/N key đổi chỗ.</li>
+              <li>Virtual node làm phân bố đều và chia đều tải khi node chết.</li>
+              <li>Dynamo-style: 3 bản sao, quorum R + W &gt; N, gossip, hinted handoff, Merkle tree.</li>
+              <li>Tính dung lượng nhớ nhân số bản sao; điểm nghẽn là thời gian sửa chữa sau sự cố, không phải QPS.</li>
+            </ul>
           </div>
         </div>

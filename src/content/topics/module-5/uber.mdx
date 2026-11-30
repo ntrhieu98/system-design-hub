@@ -1,21 +1,24 @@
 ---
 title: "Geo & Ride-hailing — bài toán không gian"
-description: "Bài toán: với 10 triệu tài xế và 5 triệu request/ngày, tìm tài xế gần nhất trong bán kính 2km, và cập nhật vị trí mỗi 4 giây."
+description: "Thiết kế ứng dụng gọi xe kiểu Grab hay Uber: 1 triệu tài xế đang online gửi vị trí mỗi 4 giây, khách cần tìm tài xế gần nhất trong bán kính 2 km. Điểm khó không phải tìm gần nhất, mà là ghi vị trí với tần suất cực cao và ghép chuyến cho đúng."
 module: 5
 order: 10
 num: "5.10"
 sectionId: "uber"
 ---
-<p>Bài toán: với 10 triệu tài xế và 5 triệu request/ngày, tìm tài xế gần nhất trong bán kính 2km, và cập nhật vị trí mỗi 4 giây. Điểm khó không phải "tìm gần nhất" mà là <span class="kw">ghi vị trí với tần suất cực cao</span>.</p>
+<p>Thiết kế ứng dụng gọi xe kiểu Grab, Be hay Uber. Hệ thống có 10 triệu tài xế đăng ký, giờ cao điểm khoảng 1 triệu người đang online, mỗi người gửi vị trí GPS mỗi 4 giây; khoảng 5 triệu chuyến mỗi ngày. Khách mở app cần thấy xe quanh mình và được ghép với một tài xế gần trong bán kính 2 km. Điểm khó không phải "tìm gần nhất", mà là <span class="kw">ghi vị trí với tần suất cực cao</span> và <span class="kw">ghép chuyến không bị trùng</span>.</p>
 
         <h3>Ước lượng trước</h3>
         <div class="callout callout-note">
           <div class="callout-ico">∑</div>
           <div class="callout-body">
             <div class="callout-title">Con số quyết định kiến trúc</div>
-            <p>1 triệu tài xế online × cập nhật mỗi 4 giây = <strong>250.000 write/s</strong> liên tục. Nếu mỗi vị trí là một <code>UPDATE</code> vào DB quan hệ (kèm index địa lý), DB sẽ chết. Và một bản ghi vị trí chỉ sống 4 giây — đây là <em>ephemeral data</em>, không cần lưu bền. Đây là nhận định quyết định toàn bộ thiết kế.</p>
+            <p>1 triệu tài xế × 1 lần cập nhật mỗi 4 giây = <strong>250.000 lần ghi/s</strong>, liên tục suốt giờ cao điểm. Nếu mỗi lần là một <code>UPDATE</code> vào database quan hệ có index không gian, chi phí sẽ rất lớn. Mà mỗi bản ghi vị trí chỉ có giá trị khoảng 4 giây, vì 4 giây sau đã có bản mới. Đây là <em>dữ liệu tạm thời</em> (ephemeral), không cần lưu bền. Nhận định này quyết định toàn bộ thiết kế: vị trí hiện tại nằm trong bộ nhớ (Redis), không nằm trong database.</p>
           </div>
         </div>
+
+        <h3>Tìm "xe quanh đây": chia bản đồ thành lưới</h3>
+        <p>Tính khoảng cách tới cả 1 triệu tài xế cho mỗi lần tìm là quá chậm. Cách làm: chia bản đồ thành các ô, mỗi tài xế thuộc một ô, khi tìm chỉ xét các ô quanh khách. <span class="kw">Geohash</span> là cách đánh mã ô phổ biến: mã càng dài thì ô càng nhỏ (5 ký tự là ô khoảng 4,9 × 4,9 km, 6 ký tự là khoảng 1,2 × 0,6 km), và hai điểm có mã chung phần đầu thường nằm gần nhau.</p>
 
         <div class="diagram">
           <svg viewBox="0 0 760 420" role="img" aria-label="Kiến trúc ride-hailing với lưới geohash, cập nhật vị trí vào Redis và tìm kiếm tài xế theo ô lân cận">
@@ -24,7 +27,7 @@ sectionId: "uber"
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
             </defs>
-            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">LƯỚI GEOHASH — ô khoảng 1,2km × 0,6km (precision 6)</text>
+            <text x="16" y="22" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#8b95a3">LƯỚI GEOHASH — chọn cỡ ô lớn hơn bán kính tìm (precision 5: ~4,9 × 4,9 km)</text>
 
             <rect x="16" y="34" width="96" height="70" rx="6" fill="#f8fafc" stroke="#e7ebf1" stroke-width="2"/>
             <rect x="112" y="34" width="96" height="70" rx="6" fill="#f8fafc" stroke="#e7ebf1" stroke-width="2"/>
@@ -45,7 +48,7 @@ sectionId: "uber"
 
             <circle cx="160" cy="139" r="30" fill="none" stroke="#5294ff" stroke-width="2" stroke-dasharray="4 3"/>
             <circle cx="160" cy="139" r="5" fill="#5294ff" stroke="#151515" stroke-width="2"/>
-            <text x="160" y="200" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#5294ff">user, bán kính 2km</text>
+            <text x="160" y="200" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#5294ff">khách, bán kính 2 km</text>
 
             <text x="16" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#10b981">● tài xế rảnh trong ô này</text>
             <text x="180" y="266" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">● tài xế ở ô khác</text>
@@ -54,59 +57,62 @@ sectionId: "uber"
             <text x="348" y="58" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Bước tìm tài xế</text>
             <text x="348" y="80" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">1. Tính geohash của user</text>
             <text x="348" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">2. Lấy 8 ô lân cận (3×3)</text>
-            <text x="348" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">3. Với mỗi ô: ZRANGE geohash</text>
+            <text x="348" y="116" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">3. Lấy tài xế trong 9 ô đó</text>
             <text x="348" y="134" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">4. Tính khoảng cách chính xác</text>
             <text x="348" y="152" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">5. Sắp xếp, chọn top-K</text>
             <text x="348" y="174" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">GEOSEARCH key FROMLONLAT lng lat</text>
-            <text x="348" y="188" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">  BYRADIUS 2 km ASC COUNT 10</text>
-            <text x="348" y="212" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">Redis GEOSEARCH làm hết bước 1–4.</text>
-            <text x="348" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">Nhưng cần filter "chỉ tài xế rảnh".</text>
+            <text x="348" y="188" font-family="JetBrains Mono, monospace" font-size="8" fill="#151515">BYRADIUS 2 km ASC COUNT 10</text>
+            <text x="348" y="212" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">Lệnh GEOSEARCH của Redis tự làm bước 1–5.</text>
+            <text x="348" y="228" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">Vẫn phải tự lọc "chỉ tài xế đang rảnh".</text>
 
             <rect x="548" y="34" width="200" height="210" rx="9" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
             <text x="566" y="58" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">250.000 write/s</text>
-            <text x="566" y="80" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Không thể ghi vào Postgres.</text>
+            <text x="566" y="80" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Không nên ghi vào Postgres.</text>
             <text x="566" y="98" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">Giải:</text>
             <text x="566" y="118" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">• Redis GEOADD (in-memory)</text>
-            <text x="566" y="136" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">• shard theo geohash prefix</text>
-            <text x="566" y="154" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">• batch update (gom 4s → 1 write)</text>
+            <text x="566" y="136" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">• chia shard theo thành phố / vùng</text>
+            <text x="566" y="154" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">• dọn tài xế quá 30 giây không cập nhật</text>
             <text x="566" y="172" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">• chỉ giữ vị trí mới nhất</text>
-            <text x="566" y="194" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Không lưu lịch sử ở đây —</text>
+            <text x="566" y="194" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#ef4444">Không lưu lịch sử ở đây:</text>
             <text x="566" y="210" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">lịch sử đi vào Kafka → data lake.</text>
-            <text x="566" y="232" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Redis mất dữ liệu khi restart là OK.</text>
+            <text x="566" y="232" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">Mất dữ liệu khi restart cũng không sao.</text>
 
             <rect x="16" y="292" width="360" height="112" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
             <text x="34" y="316" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Vấn đề biên ô (boundary problem)</text>
             <text x="34" y="338" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">User ở mép ô, tài xế cách 100m nhưng ở ô</text>
             <text x="34" y="354" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">bên cạnh → nếu chỉ query 1 ô sẽ bỏ sót.</text>
-            <text x="34" y="376" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Giải: luôn query 3×3 = 9 ô, hoặc dùng</text>
-            <text x="34" y="394" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">GEORADIUS (Redis tự xử lý) / S2 / H3.</text>
+            <text x="34" y="376" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Giải: luôn tìm 3×3 = 9 ô (ô lớn hơn bán kính),</text>
+            <text x="34" y="394" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">hoặc để GEOSEARCH của Redis, H3, S2 tự xử lý.</text>
 
             <rect x="392" y="292" width="356" height="112" rx="9" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
             <text x="410" y="316" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Vì sao H3/S2 tốt hơn geohash</text>
-            <text x="410" y="338" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Geohash dùng hình chữ nhật, gần cực thì méo;</text>
-            <text x="410" y="354" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">H3 (Uber) dùng lục giác → mọi ô có 6 hàng xóm</text>
-            <text x="410" y="370" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">đều nhau, khoảng cách tâm đều hơn, và phân</text>
-            <text x="410" y="386" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">cấp (res 0–15) cho phép zoom mượt.</text>
-            <text x="410" y="402" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">S2 (Google) dùng hình chiếu Hilbert trên mặt cầu.</text>
+            <text x="410" y="336" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Geohash dùng hình chữ nhật, gần cực thì méo;</text>
+            <text x="410" y="350" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">H3 (Uber) dùng lục giác → mọi ô có 6 hàng xóm</text>
+            <text x="410" y="364" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">cách đều nhau, và có nhiều cấp độ (0–15)</text>
+            <text x="410" y="378" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">để phóng to thu nhỏ mượt mà.</text>
+            <text x="410" y="394" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#8b95a3">S2 (Google) chia mặt cầu theo đường cong Hilbert.</text>
           </svg>
-          <div class="diagram-cap">Hình 5.10 — Geo: lưới chia không gian, luôn query 9 ô để tránh bỏ sót ở biên</div>
+          <div class="diagram-cap">Hình 5.10 — Geo: chia không gian thành lưới; chọn ô lớn hơn bán kính và tìm 9 ô để không bỏ sót tài xế ở sát biên</div>
         </div>
 
-        <h3>Matching — phần thực sự khó</h3>
-        <p>Tìm 10 tài xế gần nhất là bài toán dễ. <strong>Chọn ai trong 10 người đó</strong> mới là bài toán kinh doanh:</p>
+        <p>Khách đứng sát mép ô thì tài xế cách 100 m có thể nằm ở ô bên cạnh. Vì vậy luôn tìm ở <strong>ô hiện tại và 8 ô xung quanh</strong>, và chọn cỡ ô lớn hơn bán kính tìm để 9 ô đó phủ hết vòng tròn. Thực tế không phải tự làm: lệnh <code>GEOSEARCH</code> của Redis (dữ liệu thêm vào bằng <code>GEOADD</code>) làm sẵn các bước này. Uber công bố thư viện <strong>H3</strong> chia bản đồ thành các ô lục giác: mỗi ô có 6 hàng xóm cách đều nhau, nên tìm quanh một ô chỉ cần 7 ô.</p>
+        <p>Redis GEO không tự xoá một tài xế đã tắt app. Cần lưu thêm thời điểm cập nhật cuối, và một job dọn những tài xế quá 30 giây không gửi vị trí.</p>
+
+        <h3>Ghép chuyến — phần thật sự khó</h3>
+        <p>Tìm 10 tài xế gần nhất là phần dễ. <strong>Chọn ai trong 10 người đó</strong> mới là bài toán kinh doanh:</p>
         <ul class="list-bullet">
-          <li><strong>ETA</strong> (thời gian đến, không phải khoảng cách) — cần graph routing trên đường thật, không phải đường chim bay. Đây là service riêng (OSRM, Valhalla) với dữ liệu bản đồ.</li>
-          <li><strong>Cân bằng cung cầu:</strong> nếu cùng một tài xế nhận 5 request, hệ thống phải "giữ" tài xế đó (assignment lock có TTL 15s) để 4 request kia chuyển sang người khác.</li>
-          <li><strong>Fairness:</strong> tài xế rating cao không nên nhận hết; cần round-robin hoặc scoring có trọng số.</li>
-          <li><strong>Surge pricing:</strong> khi cầu &gt; cung trong một ô, tăng giá để điều tiết. Cần aggregate realtime theo ô (cửa sổ 5 phút).</li>
-          <li><strong>Dispatch loop:</strong> không phải "tìm 1 lần rồi thôi" mà là vòng lặp: đề nghị → chờ 15s → không nhận → đề nghị người tiếp theo.</li>
+          <li><strong>ETA</strong> (thời gian dự kiến tới nơi), không phải khoảng cách đường chim bay: tài xế cách 300 m nhưng ở bên kia sông có thể mất 15 phút. Cần một service tính đường đi trên bản đồ thật, như OSRM hoặc Valhalla.</li>
+          <li><strong>Giữ chỗ tài xế</strong>: khi đang mời tài xế A cho chuyến này, A phải được "giữ" tạm (ví dụ 15 giây) để không bị mời cho chuyến khác cùng lúc.</li>
+          <li><strong>Công bằng</strong>: không để vài tài xế điểm cao nhận hết chuyến; cần chấm điểm có tính cả thời gian chờ của tài xế.</li>
+          <li><strong>Giá theo cung cầu</strong> (surge pricing): khi một khu vực có nhiều khách hơn tài xế, tăng giá để điều tiết. Cần đếm cung và cầu theo ô trong cửa sổ vài phút.</li>
+          <li><strong>Vòng lặp mời</strong>: không phải tìm một lần là xong, mà là mời → chờ tối đa 15 giây → bị từ chối hoặc hết giờ → mời người tiếp theo.</li>
         </ul>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Assignment phải atomic</div>
-            <p>Hai request cùng lúc thấy cùng một tài xế rảnh → cả hai gán. Kết quả: tài xế nhận 2 chuyến, một khách bị bỏ. Giải: dùng <strong>conditional claim</strong> — <code>SET driver:&#123;id&#125;:assigned &#123;trip_id&#125; NX EX 15</code>. Chỉ request nào <code>SETNX</code> thành công mới được gán. Hoặc dùng Redis Lua để kiểm tra "rảnh" và "gán" trong một bước atomic. Không bao giờ "đọc danh sách rảnh → chọn → ghi" mà không có điều kiện — đó là check-then-act race condition cổ điển.</p>
+            <div class="callout-title">Gán tài xế phải là thao tác atomic</div>
+            <p>Hai yêu cầu đặt xe cùng lúc thấy cùng một tài xế đang rảnh, và cả hai cùng gán. Kết quả: tài xế nhận hai chuyến, một khách bị bỏ rơi. Cách giải: <strong>giành quyền có điều kiện</strong> bằng <code>SET driver:&#123;id&#125;:assigned &#123;trip_id&#125; NX EX 15</code>, nghĩa là chỉ đặt được nếu key chưa tồn tại, và tự hết hạn sau 15 giây. Chỉ yêu cầu nào đặt thành công mới được gán. Hoặc dùng một script Lua kiểm tra "đang rảnh" và gán trong cùng một bước. Đừng bao giờ "đọc danh sách tài xế rảnh → chọn → ghi" mà không có điều kiện: đó là lỗi race condition kinh điển kiểu "kiểm tra rồi mới làm" (check-then-act).</p>
           </div>
         </div>
 
@@ -114,30 +120,53 @@ sectionId: "uber"
           <div class="callout-ico">★</div>
           <div class="callout-body">
             <div class="callout-title">Ba câu chốt cho bài toán geo</div>
-            <p><strong>1.</strong> "Vị trí tài xế là ephemeral — 250k write/s vào Redis GEO, không vào DB; lịch sử đi Kafka sang data lake." <strong>2.</strong> "Tìm kiếm dùng lưới (geohash/H3) và luôn query 9 ô để tránh lỗi biên." <strong>3.</strong> "Assignment dùng SETNX với TTL, không dùng check-then-act." Ba câu này cộng với con số 250k/s là phần lớn điểm của bài.</p>
+            <ol class="list-num">
+              <li>"Vị trí tài xế là dữ liệu tạm thời: 250.000 lần ghi/s vào Redis GEO, không vào database; lịch sử vị trí đi qua Kafka vào data lake."</li>
+              <li>"Tìm kiếm dùng lưới (geohash hoặc H3) và luôn xét cả các ô xung quanh để không bỏ sót ở biên."</li>
+              <li>"Gán tài xế bằng SET NX có thời hạn, không dùng kiểu kiểm tra rồi mới ghi."</li>
+            </ol>
           </div>
         </div>
 
-        <h3>Điểm nghẽn thật & quyết định gây tranh cãi</h3>
+        <h3>Ước lượng chi tiết và điểm nghẽn thật</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Thông số</th><th>Giá trị</th><th>Cách tính</th></tr></thead>
             <tbody>
-              <tr><td>Tài xế online</td><td>1 triệu</td><td>Toàn cầu, giờ cao điểm</td></tr>
-              <tr><td>Tần suất gửi vị trí</td><td>4 giây/lần</td><td>Đủ mịn để hiển thị mượt, không quá tải</td></tr>
-              <tr><td>QPS ghi vị trí</td><td><strong>~250.000/s</strong></td><td>10⁶ / 4</td></tr>
-              <tr><td>Dung lượng nếu lưu vào DB</td><td>~90 GB/giờ</td><td>250k/s × 100 byte × 3.600</td></tr>
-              <tr><td>Trạng thái nóng (Redis GEO)</td><td>~80 MB</td><td>10⁶ tài xế × ~80 byte (geohash + id + ts)</td></tr>
-              <tr><td>Yêu cầu tìm tài xế</td><td>~100.000/s</td><td>10% tài xế đang có chuyến</td></tr>
-              <tr><td>Bán kính tìm</td><td>2–5 km</td><td>Nếu không đủ thì mở rộng dần</td></tr>
+              <tr><td>Tài xế online</td><td>1 triệu</td><td>Giờ cao điểm, toàn hệ thống</td></tr>
+              <tr><td>Tần suất gửi vị trí</td><td>4 giây/lần</td><td>Đủ mịn để bản đồ chạy mượt, không quá tải</td></tr>
+              <tr><td>Lượt ghi vị trí</td><td><strong>~250.000/s</strong></td><td>10⁶ / 4</td></tr>
+              <tr><td>Nếu lưu hết vào database</td><td>~90 GB/giờ</td><td>250.000 × 100 byte × 3.600 giây</td></tr>
+              <tr><td>Vị trí hiện tại trong Redis</td><td>~100 MB</td><td>10⁶ tài xế × khoảng 100 byte</td></tr>
+              <tr><td>Truy vấn "xe quanh đây"</td><td>~100.000/s</td><td>Giả định 500.000 khách đang mở app, bản đồ cập nhật mỗi 5 giây</td></tr>
+              <tr><td>Yêu cầu đặt xe</td><td>~60/s, cao điểm vài trăm/s</td><td>5 triệu chuyến / 86.400 giây</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Điểm nghẽn là <span class="kw-r">write throughput của vị trí</span>, và nó buộc phải là in-memory. 250.000 write/s vào một database có durability là bất khả thi về chi phí; vào Redis GEO là chuyện bình thường. Điều này dẫn tới một hệ quả quan trọng phải nói ra: <strong>vị trí là dữ liệu tạm thời</strong> — mất 4 giây dữ liệu vị trí không sao, vì 4 giây sau có bản mới. Nhưng lịch sử chuyến đi thì phải bền vững, nên nó đi đường khác (Kafka → data lake). Hai loại dữ liệu, hai yêu cầu bền vững, hai hệ lưu trữ.</p>
+        <p>Điểm nghẽn là <span class="kw-r">lượng ghi vị trí</span>, và nó buộc dữ liệu phải nằm trong bộ nhớ. Dữ liệu chỉ cỡ 100 MB, nhưng 250.000 lần ghi mỗi giây vượt sức một node Redis; cách chia tự nhiên là shard theo thành phố hoặc vùng, vì một chuyến xe không bao giờ vượt qua hai thành phố cách xa nhau.</p>
+        <p>Hệ quả quan trọng cần nói ra: <strong>vị trí là dữ liệu tạm thời</strong>, mất 4 giây dữ liệu không sao vì sắp có bản mới. Còn lịch sử chuyến đi và thanh toán thì phải bền vững, nên đi đường khác: database có replication, và Kafka vào data lake. Hai loại dữ liệu, hai yêu cầu về độ bền, hai hệ lưu trữ.</p>
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Quyết định gây tranh cãi: ghép chuyến ở server hay để tài xế tự nhận?</div>
-            <p><strong>Server-side assignment:</strong> hệ thống chọn tài xế tối ưu (gần nhất, rating, đã lâu chưa có chuyến), gửi offer, chờ chấp nhận với timeout. Công bằng hơn và tối ưu được tổng thể — nhưng cần một bộ matching chạy liên tục, và khi tài xế từ chối thì phải thử người tiếp theo trong vài giây. <strong>Broadcast cho nhiều tài xế cùng nhận:</strong> ai nhanh tay thắng — đơn giản, độ trễ thấp, nhưng tài xế học cách bấm bừa, chuyến xa bị bỏ, và trải nghiệm khách tệ. <strong>Thực tế:</strong> dùng server-side assignment với offer tuần tự cho top-3, và một thuật toán batch (matching theo cửa sổ 2–5 giây) để tối ưu toàn cục thay vì tham lam từng chuyến. Điểm tranh cãi thật là <em>tối ưu cục bộ hay toàn cục</em> — và câu trả lời đúng là "toàn cục, nhưng trong cửa sổ đủ ngắn để người dùng không thấy chờ".</p>
+            <div class="callout-title">Quyết định gây tranh cãi: server ghép chuyến hay để tài xế tự nhận?</div>
+            <ul class="list-bullet">
+              <li><strong>Server ghép</strong>: hệ thống chọn tài xế phù hợp nhất (ETA, điểm đánh giá, thời gian đã chờ), gửi lời mời và chờ có thời hạn. Công bằng hơn và tối ưu được tổng thể, nhưng cần một bộ ghép chạy liên tục, và tài xế từ chối thì phải mời người tiếp theo trong vài giây.</li>
+              <li><strong>Phát cho nhiều tài xế cùng lúc, ai nhận trước thì được</strong>: đơn giản, nhanh, nhưng tài xế quen bấm nhận bừa, chuyến xa bị bỏ, và trải nghiệm của khách kém.</li>
+              <li><strong>Thực tế</strong>: các nền tảng lớn dùng server ghép, kèm ghép theo lô: gom các yêu cầu trong cửa sổ vài giây rồi ghép tất cả cùng lúc để tối ưu chung, thay vì tham lam từng chuyến.</li>
+            </ul>
+            <p>Điểm tranh cãi thật là <em>tối ưu từng chuyến hay tối ưu chung</em>, và câu trả lời tốt là "tối ưu chung, trong cửa sổ đủ ngắn để khách không cảm thấy phải chờ".</p>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>250.000 lần ghi vị trí mỗi giây: vị trí là dữ liệu tạm thời, để trong Redis GEO, shard theo vùng.</li>
+              <li>Chia bản đồ thành lưới (geohash, H3); xét cả các ô xung quanh và chọn cỡ ô hợp với bán kính tìm.</li>
+              <li>Ghép chuyến dựa trên ETA, có giữ chỗ tài xế; gán bằng SET NX có thời hạn để không gán trùng.</li>
+              <li>Tách dữ liệu tạm thời (vị trí) khỏi dữ liệu phải bền (chuyến đi, thanh toán).</li>
+            </ul>
           </div>
         </div>

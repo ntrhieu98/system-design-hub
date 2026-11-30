@@ -1,154 +1,185 @@
 ---
 title: "Chat System — WebSocket, presence và thứ tự message"
-description: "Chat khó hơn vẻ ngoài: cần realtime hai chiều, phải không mất message khi user offline, phải giữ đúng thứ tự, và phải biết ai đang online mà không đánh sập hệ thống bằng heartbeat."
+description: "Chat khó hơn vẻ ngoài: cần truyền tin hai chiều tức thời, không được mất tin nhắn khi người nhận offline, phải giữ đúng thứ tự, và phải biết ai đang online mà không làm quá tải hệ thống."
 module: 5
 order: 5
 num: "5.5"
 sectionId: "chat"
 ---
-<p>Chat khó hơn vẻ ngoài: cần <span class="kw">realtime hai chiều</span>, phải <span class="kw">không mất message</span> khi user offline, phải giữ <span class="kw-y">đúng thứ tự</span>, và phải biết ai đang online mà không đánh sập hệ thống bằng heartbeat.</p>
+<p>Thiết kế một ứng dụng nhắn tin như Messenger, WhatsApp hay Zalo. Chat khó hơn vẻ ngoài vì có bốn yêu cầu cùng lúc:</p>
+        <ul class="list-bullet">
+          <li><span class="kw">Tức thời, hai chiều</span>: tin nhắn tới người nhận trong vòng vài trăm ms, và server phải chủ động đẩy tin xuống, không đợi client hỏi.</li>
+          <li><span class="kw">Không mất tin</span>: người nhận đang offline thì khi mở app vẫn phải thấy đủ.</li>
+          <li><span class="kw-y">Đúng thứ tự</span>: "Ăn trưa không?" phải hiện trước "Ok, 12h nhé".</li>
+          <li><strong>Trạng thái online</strong> (presence): biết ai đang online mà không làm quá tải hệ thống.</li>
+        </ul>
 
         <h3>Chọn giao thức</h3>
+        <p>HTTP thông thường là "client hỏi, server trả lời"; server không tự gửi được gì xuống client. Chat cần cách khác:</p>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Giao thức</th><th>Ưu</th><th>Nhược</th><th>Dùng khi</th></tr></thead>
             <tbody>
-              <tr><td><strong>WebSocket</strong></td><td>Hai chiều, overhead thấp, latency &lt; 50ms</td><td>Stateful — khó scale, cần sticky, tốn connection</td><td>Chat realtime (mặc định)</td></tr>
-              <tr><td><strong>SSE</strong></td><td>Một chiều server→client, qua HTTP/2, đơn giản</td><td>Client gửi qua HTTP riêng</td><td>Notification, feed update</td></tr>
-              <tr><td><strong>Long polling</strong></td><td>Hoạt động mọi nơi, không cần hạ tầng đặc biệt</td><td>Tốn connection, latency cao hơn</td><td>Fallback khi WS bị chặn</td></tr>
-              <tr><td><strong>MQTT</strong></td><td>Rất nhẹ, tốt cho mobile/IoT</td><td>Cần broker riêng</td><td>Mobile app, thiết bị yếu</td></tr>
+              <tr><td><strong>WebSocket</strong></td><td>Một kết nối mở liên tục, gửi được cả hai chiều, overhead thấp, độ trễ rất thấp</td><td>Có trạng thái (stateful): server phải giữ hàng triệu kết nối, khó scale và khó deploy hơn</td><td>Chat realtime (mặc định)</td></tr>
+              <tr><td><strong>SSE</strong> (Server-Sent Events)</td><td>Server đẩy xuống client qua HTTP thường, rất đơn giản</td><td>Chỉ một chiều; client gửi lên phải dùng request HTTP riêng</td><td>Thông báo, cập nhật feed</td></tr>
+              <tr><td><strong>Long polling</strong></td><td>Chạy được ở mọi nơi: client gửi request, server giữ đến khi có tin mới mới trả lời</td><td>Tốn kết nối, độ trễ cao hơn</td><td>Phương án dự phòng khi WebSocket bị chặn</td></tr>
+              <tr><td><strong>MQTT</strong></td><td>Rất nhẹ, hợp với mạng di động chập chờn và thiết bị yếu</td><td>Cần một broker riêng</td><td>App di động, IoT</td></tr>
             </tbody>
           </table>
         </div>
 
         <div class="diagram">
-          <svg viewBox="0 0 760 420" role="img" aria-label="Kiến trúc chat với WebSocket gateway, presence service, message service và luồng gửi nhận offline">
+          <svg viewBox="0 0 760 450" role="img" aria-label="Kiến trúc chat: sender gửi qua WebSocket gateway tới message service, lưu Cassandra, publish Kafka, fan-out worker tra registry rồi đẩy tới gateway của người nhận hoặc gửi push notification nếu offline">
             <defs>
               <marker id="m5e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="#505a68"/>
               </marker>
-              <marker id="m5ep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                <path d="M0,0 L10,5 L0,10 z" fill="#8c4fff"/>
-              </marker>
             </defs>
-            <rect x="16" y="30" width="96" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="64" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Sender</text>
-            <text x="64" y="72" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">WS</text>
 
-            <rect x="16" y="196" width="96" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
-            <text x="64" y="220" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Receiver</text>
-            <text x="64" y="238" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">WS / HTTP</text>
+            <rect x="16" y="30" width="100" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="66" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Sender</text>
+            <text x="66" y="72" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">WebSocket</text>
 
-            <rect x="138" y="30" width="130" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="203" y="52" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">WS Gateway 1</text>
-            <text x="203" y="68" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">giữ 50k conn</text>
-            <text x="203" y="80" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">epoll/epoll</text>
+            <rect x="146" y="30" width="124" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="208" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">WS Gateway 1</text>
+            <text x="208" y="72" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">giữ kết nối của Sender</text>
 
-            <rect x="138" y="196" width="130" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="203" y="218" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">WS Gateway N</text>
-            <text x="203" y="234" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">user có thể ở đây</text>
-            <text x="203" y="246" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">registry theo user_id</text>
+            <rect x="300" y="30" width="150" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="375" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Message service</text>
+            <text x="375" y="72" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">cấp msg_id và số thứ tự seq</text>
 
-            <rect x="296" y="30" width="126" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="359" y="52" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Message svc</text>
-            <text x="359" y="68" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">gán msg_id</text>
-            <text x="359" y="80" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">Snowflake</text>
+            <rect x="480" y="30" width="264" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
+            <text x="612" y="54" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Cassandra / ScyllaDB</text>
+            <text x="612" y="72" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">messages (conversation_id, seq)</text>
 
-            <rect x="296" y="196" width="126" height="56" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
-            <text x="359" y="218" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Presence</text>
-            <text x="359" y="234" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">Redis TTL 30s</text>
-            <text x="359" y="246" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#8b95a3">heartbeat mỗi 10s</text>
+            <path d="M118,58 L144,58" stroke="#505a68" stroke-width="2" marker-start="url(#m5e)" marker-end="url(#m5e)"/>
+            <text x="131" y="50" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">①</text>
+            <path d="M270,58 L298,58" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
+            <path d="M450,58 L478,58" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
+            <text x="464" y="50" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">②</text>
 
-            <rect x="450" y="30" width="120" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
-            <text x="510" y="52" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Kafka</text>
-            <text x="510" y="68" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">partition by</text>
-            <text x="510" y="80" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">conversation_id</text>
+            <path d="M375,86 L375,122" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
+            <text x="382" y="108" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">③ publish</text>
 
-            <rect x="450" y="196" width="120" height="56" rx="8" fill="#dcfce7" stroke="#151515" stroke-width="2"/>
-            <text x="510" y="218" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Cassandra</text>
-            <text x="510" y="234" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8" fill="#505a68">messages</text>
-            <text x="510" y="246" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#505a68">(conv_id, msg_id)</text>
+            <rect x="300" y="124" width="150" height="56" rx="8" fill="#ffedd5" stroke="#151515" stroke-width="2"/>
+            <text x="375" y="146" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Kafka</text>
+            <text x="375" y="164" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="8.5" fill="#505a68">partition theo conversation_id</text>
 
-            <rect x="596" y="112" width="152" height="108" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="614" y="136" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="800" fill="#151515">Receiver offline?</text>
-            <text x="614" y="158" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ push notification</text>
-            <text x="614" y="174" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ lưu inbox/queue</text>
-            <text x="614" y="190" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">→ client sync khi mở app</text>
-            <text x="614" y="210" font-family="JetBrains Mono, monospace" font-size="8" fill="#8b95a3">last_seen_msg_id cursor</text>
+            <rect x="480" y="124" width="124" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="542" y="146" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Fan-out worker</text>
+            <text x="542" y="164" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">đọc từ Kafka</text>
+            <path d="M450,152 L478,152" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
 
-            <path d="M112,58 L136,58" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M268,58 L294,58" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M422,58 L448,58" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M510,86 L510,194" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M450,224 L424,224" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M294,224 L268,224" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M138,224 L112,224" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M406,224 L448,224" stroke="#8c4fff" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#m5ep)"/>
-            <path d="M203,86 L203,194" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
-            <path d="M570,196 L618,222" fill="none" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
+            <rect x="630" y="124" width="114" height="56" rx="8" fill="#f3e8ff" stroke="#151515" stroke-width="2"/>
+            <text x="687" y="142" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Registry</text>
+            <text x="687" y="158" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">user → gateway</text>
+            <text x="687" y="172" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">(Redis, có TTL)</text>
+            <path d="M604,152 L628,152" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
+            <text x="616" y="146" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#151515">④</text>
 
-            <rect x="16" y="284" width="360" height="122" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
-            <text x="34" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Thứ tự message — không dùng timestamp</text>
-            <text x="34" y="330" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Hai client ở hai múi giờ, đồng hồ lệch 40ms →</text>
-            <text x="34" y="346" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">message hiển thị sai thứ tự, không sửa được.</text>
-            <text x="34" y="368" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Giải: msg_id = Snowflake (đơn điệu, tăng dần)</text>
-            <text x="34" y="386" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">hoặc server-assigned sequence theo conversation.</text>
+            <rect x="480" y="214" width="124" height="56" rx="8" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="542" y="238" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">WS Gateway N</text>
+            <text x="542" y="256" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">giữ kết nối người nhận</text>
+            <path d="M542,180 L542,212" stroke="#10b981" stroke-width="2" marker-end="url(#m5e)"/>
+            <text x="548" y="200" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#10b981">⑤ online</text>
 
-            <rect x="396" y="284" width="352" height="122" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
-            <text x="414" y="308" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Scale 50 triệu connection</text>
-            <text x="414" y="330" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">1 node giữ ~50k–100k WS conn (tuỳ RAM/fd).</text>
-            <text x="414" y="346" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">→ 500–1.000 gateway node.</text>
-            <text x="414" y="368" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Registry: user_id → gateway_id (Redis). Khi gửi,</text>
-            <text x="414" y="386" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">tra registry rồi forward tới đúng gateway.</text>
+            <rect x="630" y="214" width="114" height="56" rx="8" fill="#f4d77c" stroke="#151515" stroke-width="2"/>
+            <text x="687" y="238" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Receiver</text>
+            <text x="687" y="256" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#505a68">WebSocket</text>
+            <path d="M604,242 L628,242" stroke="#505a68" stroke-width="2" marker-end="url(#m5e)"/>
+
+            <rect x="300" y="214" width="150" height="56" rx="8" fill="#fee2e2" stroke="#151515" stroke-width="2"/>
+            <text x="375" y="238" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Push notification</text>
+            <text x="375" y="256" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="9" fill="#505a68">APNs / FCM</text>
+            <path d="M492,180 L452,226" stroke="#ef4444" stroke-width="2" marker-end="url(#m5e)"/>
+            <text x="466" y="196" text-anchor="end" font-family="Plus Jakarta Sans, sans-serif" font-size="9" font-weight="700" fill="#ef4444">⑤ offline</text>
+
+            <rect x="16" y="300" width="352" height="136" rx="9" fill="#e9f0fc" stroke="#151515" stroke-width="2"/>
+            <text x="34" y="322" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Thứ tự tin nhắn: không dựa vào giờ client</text>
+            <text x="34" y="344" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Đồng hồ các máy luôn lệch nhau (bài 0.8), nên sắp</text>
+            <text x="34" y="360" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">theo giờ client gửi có thể sai thứ tự.</text>
+            <text x="34" y="380" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Giải pháp: server cấp số thứ tự tăng dần riêng cho</text>
+            <text x="34" y="396" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">từng cuộc trò chuyện (seq = 1, 2, 3…); client sắp</text>
+            <text x="34" y="412" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">theo seq. Kafka partition theo conversation_id</text>
+            <text x="34" y="428" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">giữ đúng thứ tự trong một cuộc trò chuyện.</text>
+
+            <rect x="384" y="300" width="360" height="136" rx="9" fill="#fef3c7" stroke="#151515" stroke-width="2"/>
+            <text x="402" y="322" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="800" fill="#151515">Quy mô kết nối</text>
+            <text x="402" y="344" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">5 triệu kết nối đồng thời × ~10 KB ≈ 50 GB RAM.</text>
+            <text x="402" y="360" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">Mỗi gateway giữ ~100.000–250.000 kết nối</text>
+            <text x="402" y="376" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#505a68">→ khoảng 20–50 gateway.</text>
+            <text x="402" y="396" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">Registry: user_id → gateway_id. Khi có tin nhắn,</text>
+            <text x="402" y="412" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">tra registry rồi chuyển tới đúng gateway đang</text>
+            <text x="402" y="428" font-family="Plus Jakarta Sans, sans-serif" font-size="10" fill="#151515">giữ kết nối của người nhận.</text>
           </svg>
-          <div class="diagram-cap">Hình 5.5 — Chat: gateway là stateful, nên registry user→gateway là thành phần sống còn</div>
+          <div class="diagram-cap">Hình 5.5 — Chat: gateway giữ kết nối nên có trạng thái; registry "user đang ở gateway nào" là thành phần sống còn</div>
         </div>
 
-        <h3>Gửi message đi qua những đâu</h3>
+        <h3>Một tin nhắn đi qua những đâu</h3>
         <ol class="list-num">
-          <li>Sender gửi qua WebSocket tới gateway đang giữ connection của mình.</li>
-          <li>Gateway chuyển cho Message service (gRPC nội bộ). Message service sinh <code>msg_id</code> (Snowflake), lưu vào Cassandra, publish vào Kafka topic <code>messages</code> partition theo <code>conversation_id</code>.</li>
-          <li>Một fan-out worker đọc Kafka: tra registry, tìm gateway của receiver. Nếu online → đẩy qua WS. Nếu offline → lưu vào inbox queue + gửi push notification.</li>
-          <li>Receiver nhận, gửi ACK. Nếu sender không nhận được ACK sau timeout → hiển thị "đang gửi" và retry với cùng <code>msg_id</code> (idempotent).</li>
-          <li>Message đã đọc: ghi <code>read_receipt</code> vào bảng riêng, publish event để sender thấy tick.</li>
+          <li>Client của người gửi tạo một <code>client_msg_id</code> (UUID) rồi gửi tin qua WebSocket tới gateway đang giữ kết nối của mình.</li>
+          <li>Gateway chuyển cho Message service. Service cấp <code>msg_id</code> (Snowflake, bài 2.8) và <strong>số thứ tự <code>seq</code> tăng dần riêng cho cuộc trò chuyện</strong>, lưu vào Cassandra, rồi trả xác nhận cho người gửi: hiện <em>một dấu tick</em> "đã gửi". <code>client_msg_id</code> dùng để chống lưu trùng nếu client gửi lại (idempotency, bài 4.6).</li>
+          <li>Message service publish tin vào Kafka, partition theo <code>conversation_id</code>, để mọi tin của một cuộc trò chuyện đi qua cùng một partition và giữ đúng thứ tự.</li>
+          <li>Fan-out worker đọc Kafka, tra registry xem người nhận đang kết nối ở gateway nào.</li>
+          <li>Người nhận online: worker đẩy tin tới đúng gateway, gateway gửi xuống qua WebSocket. Client người nhận gửi xác nhận, người gửi thấy <em>hai dấu tick</em> "đã nhận". Người nhận offline: gửi push notification qua APNs (iOS) hoặc FCM (Android). Tin đã nằm sẵn trong Cassandra; khi mở app, client hỏi "cho tôi các tin có <code>seq</code> lớn hơn số cuối cùng tôi có" để đồng bộ.</li>
+          <li>Khi người nhận đọc, client gửi sự kiện "đã xem" tới seq nào; người gửi thấy trạng thái "đã xem".</li>
         </ol>
 
         <div class="callout callout-info">
           <div class="callout-ico">i</div>
           <div class="callout-body">
-            <div class="callout-title">Group chat — fan-out ở đâu</div>
-            <p>Group 500 người: khi có message, worker đẩy tới 500 gateway lookup. Với group 100.000 (Discord-style), fan-out trực tiếp quá đắt → dùng <strong>read path</strong>: client subscribe vào một channel, gateway giữ subscription list, message publish tới channel thay vì từng user. Nghĩa là: <em>small group → fan-out per user; large channel → pub/sub theo channel</em>. Ngưỡng thực tế vài trăm đến vài nghìn thành viên. Và luôn có câu hỏi: lưu message một lần (Cassandra) rồi mọi người đọc chung, <strong>không</strong> copy message vào inbox từng người — đó là sai lầm tốn kém nhất trong thiết kế chat.</p>
+            <div class="callout-title">Group chat — fan-out ở đâu?</div>
+            <p>Nhóm 500 người: mỗi tin nhắn, worker tra registry cho 500 thành viên và đẩy tới các gateway tương ứng. Với kênh 100.000 người (kiểu Discord), đẩy cho từng người quá đắt. Thay vào đó, mỗi gateway <strong>đăng ký theo kênh</strong>: tin được publish một lần tới kênh, gateway nào đang có thành viên của kênh thì nhận và tự phát xuống các kết nối của mình. Tóm lại: <em>nhóm nhỏ thì đẩy theo từng người, kênh lớn thì pub/sub theo kênh</em>; ngưỡng thường vài trăm đến vài nghìn thành viên.</p>
+            <p>Và luôn lưu tin nhắn <strong>một lần</strong> theo cuộc trò chuyện, mọi thành viên đọc chung. <strong>Không</strong> chép tin vào hộp thư riêng của từng người: nhóm 1.000 người mà chép thì mỗi tin thành 1.000 bản, đây là sai lầm tốn kém nhất khi thiết kế chat.</p>
           </div>
         </div>
 
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Presence ở quy mô lớn — đừng fan-out mọi thay đổi</div>
-            <p>Nếu user có 500 bạn và mỗi lần ai đó online/offline bạn đều nhận event, với 50 triệu user online trung bình, số event = 50M × 500 / (thời gian session) — hàng tỷ event/giờ. Cách làm thực tế: <strong>presence theo nhu cầu</strong> — chỉ subscribe trạng thái của người đang mở conversation với họ. Client gửi "tôi đang xem chat với X, Y, Z" và gateway subscribe 3 người đó. Khi đóng app, huỷ subscribe. Giảm từ 500× xuống còn 3–10× — đây là con số quyết định tính khả thi.</p>
+            <div class="callout-title">Presence ở quy mô lớn — đừng báo mọi thay đổi cho mọi người</div>
+            <p>Gateway biết ngay khi một kết nối mở hoặc đóng, nên có thể ghi trạng thái online vào Redis với TTL (ví dụ 30 giây) và gia hạn định kỳ; kết nối chết mà không đóng đàng hoàng thì TTL tự hết.</p>
+            <p>Phần khó là thông báo thay đổi. Với 5 triệu người online, phiên trung bình 30 phút, mỗi người online rồi offline khoảng 2 lần mỗi giờ: khoảng 5 triệu × 2 / 1.800 giây ≈ 5.500 thay đổi/giây. Nếu mỗi thay đổi báo cho 500 bạn bè thì thành <strong>khoảng 2,8 triệu sự kiện/giây</strong>. Cách làm thực tế là <strong>presence theo nhu cầu</strong>: client chỉ đăng ký trạng thái của những người đang hiện trên màn hình (cuộc trò chuyện đang mở, vài người đầu danh sách). Từ 500 người giảm còn 3–10 người, và đó là con số quyết định tính khả thi.</p>
           </div>
         </div>
 
-        <h3>Ước lượng, điểm nghẽn & quyết định gây tranh cãi</h3>
+        <h3>Ước lượng và điểm nghẽn thật</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Thông số</th><th>Giá trị</th><th>Cách tính</th></tr></thead>
             <tbody>
-              <tr><td>DAU</td><td>50 triệu</td><td>Đề bài</td></tr>
-              <tr><td>Kết nối đồng thời</td><td><strong>5 triệu</strong></td><td>50M × 10% online cùng lúc</td></tr>
-              <tr><td>Message/ngày</td><td>~500 triệu</td><td>50M × 10 message</td></tr>
-              <tr><td>QPS message</td><td>~5.800/s, đỉnh ~15.000/s</td><td>500M / 86.400 ≈ 5.787; đỉnh ×2,6</td></tr>
-              <tr><td>Bộ nhớ mỗi kết nối</td><td>~10 KB</td><td>Socket buffer + session state + TLS</td></tr>
-              <tr><td>RAM cho 5 triệu kết nối</td><td><strong>~50 GB</strong></td><td>5×10⁶ × 10 KB = 5×10¹⁰ byte — chia đều cho nhiều gateway</td></tr>
-              <tr><td>Gateway cần</td><td>~20 node</td><td>Mỗi node giữ 250.000 kết nối, RAM 16 GB</td></tr>
+              <tr><td>DAU</td><td>50 triệu</td><td>Đề bài cho</td></tr>
+              <tr><td>Kết nối đồng thời</td><td><strong>5 triệu</strong></td><td>Giả định 10% số DAU online cùng lúc</td></tr>
+              <tr><td>Tin nhắn mỗi ngày</td><td>~500 triệu</td><td>50 triệu × 10 tin</td></tr>
+              <tr><td>Tin nhắn mỗi giây</td><td>~5.800/s, cao điểm ~15.000/s</td><td>500 triệu / 86.400 ≈ 5.800; cao điểm gấp 2–3 lần</td></tr>
+              <tr><td>Bộ nhớ mỗi kết nối</td><td>~10 KB</td><td>Bộ đệm socket, trạng thái phiên, TLS</td></tr>
+              <tr><td>RAM cho 5 triệu kết nối</td><td><strong>~50 GB</strong></td><td>5 × 10⁶ × 10 KB, chia cho nhiều gateway</td></tr>
+              <tr><td>Số gateway</td><td>~20–50 node</td><td>Mỗi node giữ 100.000–250.000 kết nối</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Điểm nghẽn của chat là <span class="kw-r">số kết nối đồng thời đang mở</span>, không phải QPS. Mỗi kết nối chiếm một file descriptor, một ít RAM, và một entry trong bộ định tuyến "user X đang ở gateway nào". 5 triệu kết nối không thể nằm trên một máy — không phải vì CPU mà vì file descriptor và băng thông. Đây là lý do phải có một <strong>connection registry</strong> (Redis) để biết gateway nào đang giữ user nào, và một pub/sub để chuyển message tới đúng gateway.</p>
+        <p>Điểm nghẽn của chat là <span class="kw-r">số kết nối đang mở cùng lúc</span>, không phải số tin nhắn mỗi giây. Mỗi kết nối chiếm một file descriptor (mỗi kết nối mạng là một "file" mà hệ điều hành phải quản lý, bài 0.4), một ít RAM, và một dòng trong registry. 5 triệu kết nối không thể nằm trên một máy. Vì vậy cần một <strong>registry</strong> để biết gateway nào giữ người nào. Deploy gateway cũng phải cẩn thận: tắt một gateway là hàng trăm nghìn client cùng kết nối lại, nên phải tắt từ từ và client phải chờ một khoảng ngẫu nhiên (jitter) trước khi kết nối lại.</p>
         <div class="callout callout-warn">
           <div class="callout-ico">!</div>
           <div class="callout-body">
-            <div class="callout-title">Quyết định gây tranh cãi: lưu message ở đâu, và giữ bao lâu?</div>
-            <p><strong>Chỉ Cassandra/ScyllaDB:</strong> đơn giản, ghi nhanh, nhưng mọi thao tác "cuộn lên xem tin cũ" đều đọc disk, và xoá một message (thu hồi) là ghi tombstone — chậm và dễ gây "tombstone storm" nếu ai đó thu hồi nhiều. <strong>Cassandra + Redis cho cửa sổ gần:</strong> 200 message gần nhất của mỗi conversation nằm trong Redis, đọc gần như tức thì; tin cũ đọc từ Cassandra. Đây là lựa chọn phổ biến nhất. <strong>Xoá vĩnh viễn thế nào</strong> — điểm ít ai nghĩ: message đã gửi tới 20 thiết bị, đã nằm trong notification, đã backup. "Thu hồi" trong thực tế là xoá ở nguồn và gửi lệnh xoá cho client, chứ không phải xoá khỏi mọi nơi đồng thời. Nói được điều này cho thấy bạn đã nghĩ tới cả phần khó nhất.</p>
+            <div class="callout-title">Quyết định gây tranh cãi: lưu tin nhắn ở đâu, và thu hồi thế nào?</div>
+            <ul class="list-bullet">
+              <li><strong>Chỉ Cassandra/ScyllaDB</strong>: ghi nhanh, chia shard tự nhiên theo <code>conversation_id</code>. Nhưng cuộn lên xem tin cũ là đọc disk, và xoá tin tạo ra <em>tombstone</em> (dấu đánh dấu đã xoá), quá nhiều tombstone làm đọc rất chậm. Discord từng gặp đúng các vấn đề này và đã chuyển từ Cassandra sang ScyllaDB.</li>
+              <li><strong>Cassandra + Redis cho tin gần đây</strong>: khoảng 200 tin gần nhất của mỗi cuộc trò chuyện nằm trong Redis, mở chat là có ngay; tin cũ hơn đọc từ Cassandra. Đây là cách phổ biến nhất.</li>
+              <li><strong>Thu hồi tin nhắn</strong>, điểm ít ai nghĩ tới: tin đã tới 20 thiết bị, đã nằm trong thông báo, đã được backup. "Thu hồi" trên thực tế là xoá ở server và gửi lệnh xoá xuống các client, không thể xoá khỏi mọi nơi cùng lúc. Nói được điều này cho thấy bạn đã nghĩ tới phần khó nhất.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="callout callout-tip">
+          <div class="callout-ico">★</div>
+          <div class="callout-body">
+            <div class="callout-title">Ghi nhớ</div>
+            <ul class="list-check">
+              <li>WebSocket cho chat realtime; gateway có trạng thái nên cần registry "user đang ở gateway nào".</li>
+              <li>Lưu trước, đẩy sau: tin nằm trong database trước khi báo "đã gửi"; người offline đồng bộ lại theo seq.</li>
+              <li>Thứ tự do server cấp seq cho từng cuộc trò chuyện, không dựa vào giờ client.</li>
+              <li>Nhóm lớn dùng pub/sub theo kênh; presence chỉ đăng ký những người đang hiện trên màn hình.</li>
+            </ul>
           </div>
         </div>
